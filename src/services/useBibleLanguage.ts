@@ -9,6 +9,29 @@ import {
   type BibleLanguageId
 } from './bible-languages'
 
+/**
+ * Serializes every Bible+Harpa language switch in this bundle. The page and
+ * each book can mount this hook at overlapping times, and the DOM event
+ * below can reach several instances at once: without the queue they would
+ * start parallel loads for the same target, and a queued switch re-checks
+ * the active language so follow-up requests for an already applied target
+ * skip the dataset load entirely.
+ */
+let languageSyncChain: Promise<void> = Promise.resolve()
+
+function syncBibleAndHarpaLanguage(id: BibleLanguageId): Promise<void> {
+  const task = languageSyncChain.then(async () => {
+    if (bibleData.getActiveLanguageId() !== id) {
+      await bibleData.loadBibleLanguage(id)
+    }
+    await loadHarpaLanguageDeferred(id)
+  })
+  // The chain itself never rejects, so one failed switch cannot stall the
+  // next one; the caller still receives the original rejection via `task`.
+  languageSyncChain = task.catch(() => undefined)
+  return task
+}
+
 export function useBibleLanguage() {
   const [languageId, setLanguageId] = useState<BibleLanguageId>(() =>
     bibleData.getActiveLanguageId()
@@ -28,33 +51,26 @@ export function useBibleLanguage() {
     // on the language the user picked.
     const handleLanguageEvent = (event: Event) => {
       const detail = (event as CustomEvent).detail
-      if (isBibleLanguageId(detail) && detail !== bibleData.getActiveLanguageId()) {
-        void bibleData
-          .loadBibleLanguage(detail)
-          .then(() => loadHarpaLanguageDeferred(detail))
-          .catch((err) => {
-            console.error('[biblia] Failed to follow Bible language change:', err)
-          })
-      }
+      if (!isBibleLanguageId(detail)) return
+      void syncBibleAndHarpaLanguage(detail).catch((err) => {
+        console.error('[biblia] Failed to follow Bible language change:', err)
+      })
     }
     window.addEventListener(BIBLE_LANGUAGE_EVENT, handleLanguageEvent)
 
     const preferred = bibleStorage.getBibleLanguageId() ?? bibleData.getActiveLanguageId()
-    if (preferred !== bibleData.getActiveLanguageId()) {
-      bibleData
-        .loadBibleLanguage(preferred)
-        .then(() => loadHarpaLanguageDeferred(preferred))
-        .then(() => {
+    const hadToMove = preferred !== bibleData.getActiveLanguageId()
+    void syncBibleAndHarpaLanguage(preferred)
+      .then(() => {
+        // Only announce a restore that actually applied, and only when this
+        // bundle had to move: already-active mounts just sync the Harpa.
+        if (hadToMove && bibleData.getActiveLanguageId() === preferred) {
           notifyBibleLanguageChanged(preferred)
-        })
-        .catch((err) => {
-          console.error('[biblia] Failed to restore Bible language:', err)
-        })
-    } else {
-      void loadHarpaLanguageDeferred(preferred).catch((err) => {
-        console.error('[harpa] Failed to sync Harpa language:', err)
+        }
       })
-    }
+      .catch((err) => {
+        console.error('[biblia] Failed to restore Bible language:', err)
+      })
 
     return () => {
       unsubscribe()
@@ -62,26 +78,37 @@ export function useBibleLanguage() {
     }
   }, [])
 
-  const changeLanguage = useCallback(
-    async (id: BibleLanguageId): Promise<boolean> => {
-      if (
-        id === bibleData.getActiveLanguageId() &&
-        id === (bibleStorage.getBibleLanguageId() ?? bibleData.getActiveLanguageId())
-      )
-        return true
-      try {
-        await bibleData.loadBibleLanguage(id)
-        await loadHarpaLanguageDeferred(id)
-        bibleStorage.setBibleLanguageId(id)
-        notifyBibleLanguageChanged(id)
-        return true
-      } catch (err) {
-        console.error('[biblia] Failed to load Bible language:', err)
-        return false
+  const changeLanguage = useCallback(async (id: BibleLanguageId): Promise<boolean> => {
+    const previousId = bibleData.getActiveLanguageId()
+    if (
+      id === previousId &&
+      id === (bibleStorage.getBibleLanguageId() ?? previousId)
+    )
+      return true
+    try {
+      await syncBibleAndHarpaLanguage(id)
+      bibleStorage.setBibleLanguageId(id)
+    } catch (err) {
+      console.error('[biblia] Failed to load Bible language:', err)
+      // If the Bible dataset already switched but the Harpa (or the storage
+      // write) failed, roll back so `false` never leaves a half-switched
+      // reader behind the Languages menu's back.
+      if (id !== previousId && bibleData.getActiveLanguageId() === id) {
+        await syncBibleAndHarpaLanguage(previousId).catch((rollbackErr) => {
+          console.error('[biblia] Failed to roll back Bible language:', rollbackErr)
+        })
       }
-    },
-    []
-  )
+      return false
+    }
+    try {
+      notifyBibleLanguageChanged(id)
+    } catch (err) {
+      // The switch itself applied locally; a failed cross-bundle announce
+      // must not turn a successful change into a reported failure.
+      console.warn('[biblia] Failed to announce Bible language change:', err)
+    }
+    return true
+  }, [])
 
   return { languageId, datasetVersion, changeLanguage }
 }

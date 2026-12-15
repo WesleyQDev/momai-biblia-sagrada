@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, Fragment } from 'react'
+import React, { useCallback, useMemo, useState, useEffect, useRef, Fragment } from 'react'
 import { VerseCard } from './VerseCard'
 import { WheatIcon } from './icons/WheatIcon'
 import { TenCommandmentsIcon } from './icons/TenCommandmentsIcon'
@@ -40,6 +40,8 @@ const HEADER_PADDING_TOP = 'clamp(0.25rem, 1vh, 0.5rem)'
 const ICON_LABEL_GAP = 'clamp(0.25rem, 1vh, 0.5rem)'
 const GRID_GAP_Y = 'clamp(0.25rem, 1vh, 0.5rem)'
 const GRID_PADDING_Y = 'clamp(0.25rem, 1vh, 0.5rem)'
+const FOCUS_RING =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60'
 
 export const HomeView: React.FC<HomeViewProps> = ({
   onNavigateToPassage,
@@ -58,17 +60,51 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [searchResults, setSearchResults] = useState<SearchResult[]>([])
   const searchInputRef = useRef<HTMLInputElement>(null)
   const searchModalRef = useRef<HTMLDivElement>(null)
+  const searchTriggerRef = useRef<HTMLButtonElement>(null)
+  const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Focus input when search modal opens
+  const closeSearch = useCallback(() => {
+    if (focusTimerRef.current !== null) {
+      clearTimeout(focusTimerRef.current)
+      focusTimerRef.current = null
+    }
+    setIsSearchOpen(false)
+    // Return focus to the trigger that opened the overlay.
+    searchTriggerRef.current?.focus()
+  }, [])
+
+  // Focus input when search modal opens. The timer is stored and cleared on
+  // close/unmount so it can never focus (or setState) after unmount.
   useEffect(() => {
     if (isSearchOpen) {
-      setTimeout(() => searchInputRef.current?.focus(), 80)
+      const timer = setTimeout(() => {
+        focusTimerRef.current = null
+        searchInputRef.current?.focus()
+      }, 80)
+      focusTimerRef.current = timer
+      return () => {
+        clearTimeout(timer)
+        if (focusTimerRef.current === timer) {
+          focusTimerRef.current = null
+        }
+      }
     } else {
       setSearchQuery('')
       setSearchResults([])
       setSearchScope('ALL')
     }
   }, [isSearchOpen])
+
+  // Cancel any pending focus timer on unmount.
+  useEffect(
+    () => () => {
+      if (focusTimerRef.current !== null) {
+        clearTimeout(focusTimerRef.current)
+        focusTimerRef.current = null
+      }
+    },
+    []
+  )
 
   // Debounced search
   useEffect(() => {
@@ -100,12 +136,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (searchModalRef.current && !searchModalRef.current.contains(e.target as Node)) {
-        setIsSearchOpen(false)
+        closeSearch()
       }
     }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setIsSearchOpen(false)
+        closeSearch()
       }
     }
     if (isSearchOpen) {
@@ -116,41 +152,74 @@ export const HomeView: React.FC<HomeViewProps> = ({
       document.removeEventListener('mousedown', handleClickOutside)
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [isSearchOpen])
+  }, [isSearchOpen, closeSearch])
 
-  const handleRefreshVerse = (e: React.MouseEvent) => {
+  const handleRefreshVerse = useCallback((e: React.MouseEvent) => {
     e.stopPropagation()
     setRandomVerse(randomVerseService.getRandomVerse())
-  }
+  }, [])
 
-  const handleShareVerse = (v: BibleVerse) => {
-    shareVerse(v, getBookName(v.bookId, v.bookName), translationShort)
-  }
+  const handleShareVerse = useCallback(
+    (v: BibleVerse) => {
+      shareVerse(v, getBookName(v.bookId, v.bookName), translationShort)
+    },
+    [getBookName, translationShort]
+  )
 
-  const handleSelectSearchResult = (result: SearchResult) => {
-    if (result.type === 'hymn' && result.hymn) {
-      if (onNavigateToHymn) {
-        onNavigateToHymn(result.hymn.number)
-      } else {
-        onOpenHarpa()
+  const handleNavigateVerse = useCallback(
+    (v: BibleVerse) => {
+      onNavigateToPassage(v.bookId, v.chapter, v.verse)
+    },
+    [onNavigateToPassage]
+  )
+
+  const handleSelectSearchResult = useCallback(
+    (result: SearchResult) => {
+      if (result.type === 'hymn' && result.hymn) {
+        if (onNavigateToHymn) {
+          onNavigateToHymn(result.hymn.number)
+        } else {
+          onOpenHarpa()
+        }
+      } else if (result.verse) {
+        onNavigateToPassage(result.verse.bookId, result.verse.chapter, result.verse.verse)
       }
-    } else if (result.verse) {
-      onNavigateToPassage(result.verse.bookId, result.verse.chapter, result.verse.verse)
+      setIsSearchOpen(false)
+    },
+    [onNavigateToHymn, onNavigateToPassage, onOpenHarpa]
+  )
+
+  // Section counts are computed once per result set instead of rescanning
+  // the list for every row during render.
+  const { verseCount, hymnCount, hasBothTypes } = useMemo(() => {
+    let verses = 0
+    let hymns = 0
+    for (const r of searchResults) {
+      if (r.type === 'verse') verses += 1
+      else if (r.type === 'hymn') hymns += 1
     }
-    setIsSearchOpen(false)
-  }
+    return {
+      verseCount: verses,
+      hymnCount: hymns,
+      hasBothTypes: searchScope === 'ALL' && verses > 0 && hymns > 0
+    }
+  }, [searchResults, searchScope])
 
   return (
     <div
-      className="relative w-full max-w-2xl mx-auto px-5 flex flex-1 min-h-0 flex-col justify-between animate-fade-in overflow-hidden select-none text-text"
+      className="relative w-full max-w-2xl mx-auto px-5 flex flex-1 min-h-0 flex-col justify-between animate-fade-in motion-reduce:animate-none overflow-hidden select-none text-text"
       style={{ gap: ROOT_GAP, paddingTop: ROOT_PADDING_Y, paddingBottom: ROOT_PADDING_Y }}
     >
       {/* Botão de Busca da Lupa no Canto Superior Direito */}
       <div className="absolute top-4 right-4 z-40">
         <button
+          ref={searchTriggerRef}
+          type="button"
           onClick={() => setIsSearchOpen(true)}
           title={t('home.search_title')}
-          className="p-2.5 rounded-2xl bg-input/60 hover:bg-input border border-border text-text hover:text-accent transition-all active:scale-95 shadow-sm cursor-pointer flex items-center justify-center"
+          aria-label={t('home.search_title')}
+          aria-expanded={isSearchOpen}
+          className={`p-2.5 rounded-2xl bg-input/60 hover:bg-input border border-border text-text hover:text-accent transition-all motion-reduce:transition-none active:scale-95 motion-reduce:active:scale-100 shadow-sm cursor-pointer flex items-center justify-center ${FOCUS_RING}`}
         >
           <SearchGlassIcon className="w-5 h-5" />
         </button>
@@ -159,32 +228,43 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* Modal / Popup de Busca Rápida ao clicar na Lupa */}
       {isSearchOpen && (
         <OverlayPortal>
-          <div className="absolute inset-0 z-50 flex items-start justify-center pt-16 sm:pt-20 px-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+          <div className="absolute inset-0 z-50 flex items-start justify-center pt-16 sm:pt-20 px-4 bg-black/60 backdrop-blur-sm animate-fade-in motion-reduce:animate-none">
             <div
             ref={searchModalRef}
-            className="w-full max-w-lg bg-card border border-border rounded-2xl shadow-2xl overflow-hidden animate-slide-in-up"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('home.search_title')}
+            className="w-full max-w-lg bg-card border border-border rounded-2xl shadow-2xl overflow-hidden animate-slide-in-up motion-reduce:animate-none"
           >
             <div className="p-3 border-b border-border flex items-center space-x-2">
               <SearchGlassIcon className="w-4 h-4 text-text-muted shrink-0 ml-1" />
+              <label htmlFor="home-search-input" className="sr-only">
+                {t('home.search_title')}
+              </label>
               <input
+                id="home-search-input"
                 ref={searchInputRef}
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') {
-                    setIsSearchOpen(false)
+                    closeSearch()
                   }
                 }}
                 placeholder={t('home.search_placeholder')}
-                className="flex-1 bg-transparent text-text text-sm placeholder:text-text-muted/70 focus:outline-none"
+                aria-label={t('home.search_title')}
+                className={`flex-1 bg-transparent text-text text-sm placeholder:text-text-muted/70 rounded ${FOCUS_RING}`}
               />
               {searchQuery && (
                 <button
+                  type="button"
                   onClick={() => setSearchQuery('')}
-                  className="p-1 text-text-muted hover:text-text rounded-lg cursor-pointer"
+                  aria-label={t('home.search_clear')}
+                  title={t('home.search_clear')}
+                  className={`p-1 text-text-muted hover:text-text rounded-lg cursor-pointer ${FOCUS_RING}`}
                 >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                  <svg aria-hidden="true" focusable="false" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 </button>
@@ -196,7 +276,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSearchScope('ALL')}
-                className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer ${
+                aria-pressed={searchScope === 'ALL'}
+                className={`px-2.5 py-1 rounded-lg font-medium transition-all motion-reduce:transition-none cursor-pointer ${FOCUS_RING} ${
                   searchScope === 'ALL'
                     ? 'bg-accent/20 text-accent font-semibold border border-accent/30'
                     : 'text-text-muted hover:text-text hover:bg-input/60'
@@ -207,7 +288,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSearchScope('AT')}
-                className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer ${
+                aria-pressed={searchScope === 'AT'}
+                className={`px-2.5 py-1 rounded-lg font-medium transition-all motion-reduce:transition-none cursor-pointer ${FOCUS_RING} ${
                   searchScope === 'AT'
                     ? 'bg-accent/20 text-accent font-semibold border border-accent/30'
                     : 'text-text-muted hover:text-text hover:bg-input/60'
@@ -218,7 +300,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSearchScope('NT')}
-                className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer ${
+                aria-pressed={searchScope === 'NT'}
+                className={`px-2.5 py-1 rounded-lg font-medium transition-all motion-reduce:transition-none cursor-pointer ${FOCUS_RING} ${
                   searchScope === 'NT'
                     ? 'bg-accent/20 text-accent font-semibold border border-accent/30'
                     : 'text-text-muted hover:text-text hover:bg-input/60'
@@ -229,7 +312,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSearchScope('HARPA')}
-                className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer flex items-center space-x-1 ${
+                aria-pressed={searchScope === 'HARPA'}
+                className={`px-2.5 py-1 rounded-lg font-medium transition-all motion-reduce:transition-none cursor-pointer flex items-center space-x-1 ${FOCUS_RING} ${
                   searchScope === 'HARPA'
                     ? 'bg-accent/20 text-accent font-semibold border border-accent/30'
                     : 'text-text-muted hover:text-text hover:bg-input/60'
@@ -242,16 +326,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             {/* Resultados */}
             {searchResults.length > 0 && (
-              <div className="max-h-72 sm:max-h-80 overflow-y-auto divide-y divide-border/50">
+              <div
+                role="list"
+                aria-label={t('home.search_title')}
+                className="max-h-72 sm:max-h-80 overflow-y-auto divide-y divide-border/50"
+              >
                 {searchResults.map((res, index) => {
                   const hymn = res.type === 'hymn' ? res.hymn : undefined
                   const verse = res.type === 'verse' ? res.verse : undefined
                   const key = hymn ? `hymn-${hymn.number}` : `verse-${verse?.id || res.score}`
 
-                  const hasBothTypes =
-                    searchScope === 'ALL' &&
-                    searchResults.some((r) => r.type === 'verse') &&
-                    searchResults.some((r) => r.type === 'hymn')
                   const isFirstVerse =
                     res.type === 'verse' && (index === 0 || searchResults[index - 1].type !== 'verse')
                   const isFirstHymn =
@@ -262,9 +346,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       {hasBothTypes && isFirstVerse && (
                         <div className="sticky top-0 z-10 px-3.5 py-1.5 bg-card/95 backdrop-blur-sm border-b border-border/40 text-[10px] font-bold text-text-muted uppercase tracking-wider flex items-center justify-between">
                           <span>{t('home.search_section_verses')}</span>
-                          <span className="text-[10px] font-mono font-normal">
-                            {searchResults.filter((r) => r.type === 'verse').length}
-                          </span>
+                          <span className="text-[10px] font-mono font-normal">{verseCount}</span>
                         </div>
                       )}
                       {hasBothTypes && isFirstHymn && (
@@ -273,16 +355,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             <HarpIcon className="w-3 h-3 text-accent" />
                             <span>{t('home.search_section_harpa')}</span>
                           </span>
-                          <span className="text-[10px] font-mono font-normal">
-                            {searchResults.filter((r) => r.type === 'hymn').length}
-                          </span>
+                          <span className="text-[10px] font-mono font-normal">{hymnCount}</span>
                         </div>
                       )}
-                      <div
+                      <button
+                        type="button"
+                        role="listitem"
                         onClick={() => handleSelectSearchResult(res)}
-                        className="p-3.5 hover:bg-input/50 cursor-pointer transition-colors flex flex-col space-y-1"
+                        className={`w-full text-left p-3.5 hover:bg-input/50 cursor-pointer transition-colors motion-reduce:transition-none flex flex-col space-y-1 ${FOCUS_RING}`}
                       >
-                        <div className="flex items-center justify-between">
+                        <span className="flex items-center justify-between w-full">
                           <span className="text-xs font-bold text-text flex items-center gap-1.5">
                             {hymn ? (
                               <>
@@ -300,11 +382,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                 ? t('home.search_reference')
                                 : t('home.search_excerpt')}
                           </span>
-                        </div>
-                        <p className="text-xs text-text-muted italic font-serif line-clamp-2">
+                        </span>
+                        <span className="block text-xs text-text-muted italic font-serif line-clamp-2">
                           {hymn ? res.snippet : `"${verse?.text || ''}"`}
-                        </p>
-                      </div>
+                        </span>
+                      </button>
                     </Fragment>
                   )
                 })}
@@ -338,7 +420,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           verse={randomVerse}
           onRefresh={handleRefreshVerse}
           onShare={handleShareVerse}
-          onNavigate={(v) => onNavigateToPassage(v.bookId, v.chapter, v.verse)}
+          onNavigate={handleNavigateVerse}
         />
       </section>
 
@@ -349,12 +431,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
       >
         {/* Card 1: Novo testamento */}
         <button
+          type="button"
           onClick={() => onNavigateToPassage(40, 1)}
           style={{ gridColumnStart: 1, gridRowStart: 1, padding: BUTTON_PADDING }}
-          className="group flex flex-col items-center justify-center rounded-2xl transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer bg-transparent border-0 shadow-none text-center"
+          className={`group flex flex-col items-center justify-center rounded-2xl transition-all duration-200 motion-reduce:transition-none hover:scale-105 motion-reduce:hover:scale-100 active:scale-95 motion-reduce:active:scale-100 cursor-pointer bg-transparent border-0 shadow-none text-center ${FOCUS_RING}`}
         >
           <div
-            className="transition-transform duration-200 group-hover:-translate-y-1"
+            className="transition-transform duration-200 motion-reduce:transition-none group-hover:-translate-y-1 motion-reduce:group-hover:translate-y-0"
             style={{ width: ICON_BOX_SIZE, height: ICON_BOX_SIZE, marginBottom: ICON_LABEL_GAP }}
           >
             <WheatIcon className="w-full h-full drop-shadow-sm" />
@@ -369,12 +452,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         {/* Card 2: Velho Testamento */}
         <button
+          type="button"
           onClick={() => onNavigateToPassage(1, 1)}
           style={{ gridColumnStart: 3, gridRowStart: 1, padding: BUTTON_PADDING }}
-          className="group flex flex-col items-center justify-center rounded-2xl transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer bg-transparent border-0 shadow-none text-center"
+          className={`group flex flex-col items-center justify-center rounded-2xl transition-all duration-200 motion-reduce:transition-none hover:scale-105 motion-reduce:hover:scale-100 active:scale-95 motion-reduce:active:scale-100 cursor-pointer bg-transparent border-0 shadow-none text-center ${FOCUS_RING}`}
         >
           <div
-            className="transition-transform duration-200 group-hover:-translate-y-1"
+            className="transition-transform duration-200 motion-reduce:transition-none group-hover:-translate-y-1 motion-reduce:group-hover:translate-y-0"
             style={{ width: ICON_BOX_SIZE, height: ICON_BOX_SIZE, marginBottom: ICON_LABEL_GAP }}
           >
             <TenCommandmentsIcon className="w-full h-full drop-shadow-sm" />
@@ -387,15 +471,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </span>
         </button>
 
-        {/* Centro: Harpa Cristã — 640 hinos com o mesmo leitor da Bíblia */}
+        {/* Centro: Harpa Cristã, 640 hinos com o mesmo leitor da Bíblia */}
         <button
+          type="button"
           onClick={onOpenHarpa}
           title={t('harpa.total', { count: harpaData.getTotalHymns() })}
           style={{ gridColumnStart: 2, gridRowStart: 2, padding: BUTTON_PADDING }}
-          className="group flex flex-col items-center justify-center rounded-2xl transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer bg-transparent border-0 shadow-none text-center"
+          className={`group flex flex-col items-center justify-center rounded-2xl transition-all duration-200 motion-reduce:transition-none hover:scale-105 motion-reduce:hover:scale-100 active:scale-95 motion-reduce:active:scale-100 cursor-pointer bg-transparent border-0 shadow-none text-center ${FOCUS_RING}`}
         >
           <div
-            className="transition-transform duration-200 group-hover:-translate-y-1"
+            className="transition-transform duration-200 motion-reduce:transition-none group-hover:-translate-y-1 motion-reduce:group-hover:translate-y-0"
             style={{ width: ICON_BOX_SIZE, height: ICON_BOX_SIZE, marginBottom: ICON_LABEL_GAP }}
           >
             <HarpIcon className="w-full h-full drop-shadow-sm" />
@@ -413,12 +498,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         {/* Card 3: Marcadores */}
         <button
+          type="button"
           onClick={onOpenBookmarks}
           style={{ gridColumnStart: 1, gridRowStart: 3, padding: BUTTON_PADDING }}
-          className="group flex flex-col items-center justify-center rounded-2xl transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer bg-transparent border-0 shadow-none text-center"
+          className={`group flex flex-col items-center justify-center rounded-2xl transition-all duration-200 motion-reduce:transition-none hover:scale-105 motion-reduce:hover:scale-100 active:scale-95 motion-reduce:active:scale-100 cursor-pointer bg-transparent border-0 shadow-none text-center ${FOCUS_RING}`}
         >
           <div
-            className="transition-transform duration-200 group-hover:-translate-y-1"
+            className="transition-transform duration-200 motion-reduce:transition-none group-hover:-translate-y-1 motion-reduce:group-hover:translate-y-0"
             style={{ width: ICON_BOX_SIZE, height: ICON_BOX_SIZE, marginBottom: ICON_LABEL_GAP }}
           >
             <StarBookmarkIcon className="w-full h-full drop-shadow-sm" />
@@ -433,12 +519,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         {/* Card 4: Continuar leitura */}
         <button
+          type="button"
           onClick={() => onNavigateToPassage(lastReading.bookId, lastReading.chapter, undefined)}
           style={{ gridColumnStart: 3, gridRowStart: 3, padding: BUTTON_PADDING }}
-          className="group flex flex-col items-center justify-center rounded-2xl transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer bg-transparent border-0 shadow-none text-center"
+          className={`group flex flex-col items-center justify-center rounded-2xl transition-all duration-200 motion-reduce:transition-none hover:scale-105 motion-reduce:hover:scale-100 active:scale-95 motion-reduce:active:scale-100 cursor-pointer bg-transparent border-0 shadow-none text-center ${FOCUS_RING}`}
         >
           <div
-            className="transition-transform duration-200 group-hover:-translate-y-1"
+            className="transition-transform duration-200 motion-reduce:transition-none group-hover:-translate-y-1 motion-reduce:group-hover:translate-y-0"
             style={{ width: ICON_BOX_SIZE, height: ICON_BOX_SIZE, marginBottom: ICON_LABEL_GAP }}
           >
             <BookRibbonIcon className="w-full h-full drop-shadow-sm" />

@@ -5,7 +5,9 @@ import {
   BIBLE_SHARE_SOURCE,
   buildHymnShareText,
   buildVerseShareText,
+  copyHymn,
   copyTextToClipboard,
+  copyVerse,
   requestShare,
   requestWhatsAppShare,
   shareHymn,
@@ -21,6 +23,9 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  delete (navigator as unknown as { clipboard?: unknown }).clipboard
+  delete (document as unknown as { execCommand?: unknown }).execCommand
+  document.body.innerHTML = ''
 })
 
 const mockVerse: BibleVerse = {
@@ -37,9 +42,8 @@ const mockVerse: BibleVerse = {
 const mockHymn: HarpaHymn = {
   number: 1,
   title: 'Chuvas de Graça',
-  author: 'Harpa Cristã',
-  stanzas: ['Deus prometeu com certeza', 'Chuvas de graça teremos'],
-  chorus: 'Chuvas de graça'
+  stanzas: [['Deus prometeu com certeza'], ['Chuvas de graça teremos']],
+  chorus: ['Chuvas de graça']
 }
 
 describe('buildVerseShareText', () => {
@@ -141,5 +145,86 @@ describe('copyTextToClipboard', () => {
       configurable: true
     })
     await expect(copyTextToClipboard('verse')).resolves.toBe(false)
+  })
+
+  it('falls back to the textarea path when writeText rejects', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('NotAllowedError'))
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true
+    })
+    const execCommand = vi.fn().mockReturnValue(true)
+    Object.defineProperty(document, 'execCommand', {
+      value: execCommand,
+      configurable: true
+    })
+
+    await expect(copyTextToClipboard('fallback verse')).resolves.toBe(true)
+    expect(writeText).toHaveBeenCalledWith('fallback verse')
+    expect(execCommand).toHaveBeenCalledWith('copy')
+    // The temporary textarea must not leak into the page.
+    expect(document.body.querySelector('textarea')).toBeNull()
+  })
+
+  it('returns false and cleans up when the fallback itself throws', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+      configurable: true
+    })
+    Object.defineProperty(document, 'execCommand', {
+      value: vi.fn().mockImplementation(() => {
+        throw new Error('execCommand unavailable')
+      }),
+      configurable: true
+    })
+
+    await expect(copyTextToClipboard('verse')).resolves.toBe(false)
+    expect(document.body.querySelector('textarea')).toBeNull()
+  })
+})
+
+describe('copyVerse / copyHymn', () => {
+  const typedHymn: HarpaHymn = {
+    number: 545,
+    title: 'Porque Ele Vive',
+    stanzas: [['Deus enviou seu filho amado']],
+    chorus: ['Porque Ele vive']
+  }
+
+  it('copyVerse copies exactly the share text and resolves true on success', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true
+    })
+
+    await expect(copyVerse(mockVerse, 'John', 'KJV')).resolves.toBe(true)
+    expect(writeText).toHaveBeenCalledWith(buildVerseShareText(mockVerse, 'John', 'KJV'))
+  })
+
+  it('copyVerse resolves false when the clipboard rejects and the fallback fails', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+      configurable: true
+    })
+    Object.defineProperty(document, 'execCommand', {
+      value: vi.fn().mockReturnValue(false),
+      configurable: true
+    })
+
+    await expect(copyVerse(mockVerse, 'John', 'KJV')).resolves.toBe(false)
+  })
+
+  it('copyHymn copies exactly the share text with localized labels', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true
+    })
+
+    await expect(copyHymn(typedHymn, 'Hymn', 'Chorus')).resolves.toBe(true)
+    expect(writeText).toHaveBeenCalledWith(buildHymnShareText(typedHymn, 'Hymn', 'Chorus'))
+    expect(writeText.mock.calls[0][0]).toContain('Hymn 545 - Porque Ele Vive')
+    expect(writeText.mock.calls[0][0]).toContain('Chorus:\nPorque Ele vive')
   })
 })

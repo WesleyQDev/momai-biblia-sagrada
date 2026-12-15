@@ -17,6 +17,9 @@ declare module 'momai:sdk' {
     notifications: {
       send(opts: { title: string; body?: string; action?: string }): Promise<void>
     }
+    share: {
+      open(payload: { title?: string; text: string; url?: string }): Promise<{ ok?: boolean } | void>
+    }
   }
   export default sdk
   export function useExtensionVisibility(explicitIsActive?: boolean, extensionId?: string): boolean

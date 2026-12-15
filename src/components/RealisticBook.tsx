@@ -3,11 +3,12 @@ import { bibleData } from '../services/bible-data'
 import { bibleHeadings } from '../services/bible-headings'
 import { useBibleI18n } from '../services/i18n'
 import { useBibleLanguage } from '../services/useBibleLanguage'
-import { getBibleLanguage } from '../services/bible-languages'
+import { getBibleLanguage, type BibleLanguageId } from '../services/bible-languages'
 import { LanguageMenu } from './LanguageMenu'
 import { getBookTitleHierarchy } from '../services/bible-title-hierarchy'
-import { BookStage, BOOK_PAPER, type BookPageRenderArgs } from './book/BookStage'
+import { BookStage, BOOK_PAPER, isBookOverlayOpen, type BookPageRenderArgs } from './book/BookStage'
 import { useBookPageCapacity } from './book/useBookPageCapacity'
+import { clampTextZoom } from '../services/fit-scale'
 import { copyPageText } from '../services/page-text'
 import { bibleStorage } from '../services/storage'
 import ContextMenu from './ContextMenu'
@@ -18,7 +19,6 @@ import type { BibleVerse, RawBibleBook } from '../types/bible'
 interface RealisticBookProps {
   book: RawBibleBook
   chapter: number
-  verses?: BibleVerse[]
   highlightedVerse?: number
   bookmarkedSet: Set<number>
   onToggleBookmark: (verse: BibleVerse) => void
@@ -123,16 +123,21 @@ export const RealisticBook: React.FC<RealisticBookProps> = ({
     }
     shareVerse(verse, getBookName(verse.bookId, verse.bookName), translationShort)
   }
-  const [zoomScale, setZoomScale] = useState(0.95)
+  const [zoomScale, setZoomScale] = useState(() => bibleStorage.getTextZoom())
+  const zoomRef = useRef(zoomScale)
   const handleZoomChange = useCallback((updater: (prev: number) => number) => {
-    setZoomScale((prev) => updater(prev))
+    const next = clampTextZoom(updater(zoomRef.current))
+    if (next === zoomRef.current) return
+    zoomRef.current = next
+    setZoomScale(next)
+    bibleStorage.setTextZoom(next)
   }, [])
 
   // Pagination follows the measured sheet box: in windowed mode the columns
   // are narrower than the window estimate assumed, and an over-filled page
   // used to hide its last lines (chapters appeared to vanish).
   const [paperBox, setPaperBox] = useState<{ width: number; height: number } | null>(null)
-  const charsPerPage = useBookPageCapacity(paperBox)
+  const charsPerPage = useBookPageCapacity(paperBox, zoomScale)
   // The first measurement applies immediately; resizes are debounced so the
   // whole-Bible pagination never runs on every frame of a window drag.
   const lastPaperBoxRef = useRef<{ width: number; height: number } | null>(null)
@@ -163,6 +168,7 @@ export const RealisticBook: React.FC<RealisticBookProps> = ({
   // FLUXO CONTÍNUO DE TODA A BÍBLIA: todos os 66 livros são paginados juntos em uma única lista contínua (~12ms)
   // Isso elimina 100% de qualquer refresh, unmounting, separação de listas ou páginas duplicadas!
   const pagesData = useMemo(() => {
+    const revelationName = getBookName(66, bibleData.getBookById(66)?.name || '')
     const rawBooks = bibleData.getAllBooks()
     const allFlow: (
       | { type: 'book_title'; book: { id: number; name: string } }
@@ -356,7 +362,7 @@ export const RealisticBook: React.FC<RealisticBookProps> = ({
       pages.push({
         pageNumber: pageNum++,
         bookId: lastB?.bookId || 66,
-        bookName: lastB?.bookName || 'Apocalipse',
+        bookName: lastB?.bookName || revelationName,
         items: [...curItems],
         startChapter: startCh,
         endChapter: endCh
@@ -368,13 +374,13 @@ export const RealisticBook: React.FC<RealisticBookProps> = ({
       pages.push({
         pageNumber: pageNum++,
         bookId: 66,
-        bookName: 'Apocalipse',
+        bookName: revelationName,
         items: []
       })
     }
 
     return pages
-  }, [charsPerPage, datasetVersion, languageId])
+  }, [charsPerPage, datasetVersion, getBookName, languageId])
 
   // Total spreads de toda a Bíblia
   const totalSpreads = Math.ceil(pagesData.length / 2)
@@ -579,22 +585,46 @@ export const RealisticBook: React.FC<RealisticBookProps> = ({
     setContextPageElement(null)
   }
 
-  const handleVerseContextMenu = (v: BibleVerse, interactive: boolean, event: React.MouseEvent) => {
-    if (!interactive) return
-    event.preventDefault()
-    event.stopPropagation()
-    setContextVerse(v)
-    setContextMenuPos({ x: event.clientX, y: event.clientY })
-    const pageElement = (event.target as HTMLElement).closest(
-      '[data-page-content]'
-    ) as HTMLElement | null
-    setContextPageElement(pageElement)
-    const pageId = Number(pageElement?.dataset.pageId)
-    setContextPageId(Number.isInteger(pageId) && pageId > 0 ? pageId : null)
-  }
+  const openVerseMenu = useCallback(
+    (v: BibleVerse, pos: { x: number; y: number }, pageElement: HTMLElement | null) => {
+      setContextVerse(v)
+      setContextMenuPos(pos)
+      setContextPageElement(pageElement)
+      const pageId = Number(pageElement?.dataset.pageId)
+      setContextPageId(Number.isInteger(pageId) && pageId > 0 ? pageId : null)
+    },
+    []
+  )
+
+  const handleVerseContextMenu = useCallback(
+    (v: BibleVerse, interactive: boolean, event: React.MouseEvent) => {
+      if (!interactive || event.defaultPrevented) return
+      event.preventDefault()
+      event.stopPropagation()
+      const pageElement = (event.target as HTMLElement).closest(
+        '[data-page-content]'
+      ) as HTMLElement | null
+      openVerseMenu(v, { x: event.clientX, y: event.clientY }, pageElement)
+    },
+    [openVerseMenu]
+  )
+
+  // Keyboard equivalent of the right-click menu: anchored to the focused
+  // verse rect (never the (0,0) corner), ignored while a drawer/menu is open.
+  const handleVerseKeyboardMenu = useCallback(
+    (v: BibleVerse, interactive: boolean, element: HTMLElement) => {
+      if (!interactive || isBookOverlayOpen()) return
+      const rect = element.getBoundingClientRect?.()
+      const x = rect && rect.left > 0 ? rect.left : 8
+      const y = rect && rect.bottom > 0 ? rect.bottom + 2 : rect && rect.top > 0 ? rect.top : 8
+      const pageElement = element.closest('[data-page-content]') as HTMLElement | null
+      openVerseMenu(v, { x, y }, pageElement)
+    },
+    [openVerseMenu]
+  )
 
   // "Select all" paints the whole page with the same custom highlight used on
-  // right-click — the native Electron/blue text selection is never involved.
+  // right-click: the native Electron/blue text selection is never involved.
   const handleSelectPage = () => {
     if (contextPageId != null) setSelectionPageId(contextPageId)
   }
@@ -614,7 +644,11 @@ export const RealisticBook: React.FC<RealisticBookProps> = ({
         contextVerse={contextVerse}
         selectionPageId={selectionPageId}
         zoomScale={zoomScale}
-        onVerseContextMenu={(v, event) => handleVerseContextMenu(v, interactive, event)}
+        interactive={interactive}
+        languageId={languageId}
+        getBookName={getBookName}
+        onVerseContextMenu={handleVerseContextMenu}
+        onVerseKeyboardMenu={handleVerseKeyboardMenu}
       />
     )
   }
@@ -710,7 +744,10 @@ export const RealisticBook: React.FC<RealisticBookProps> = ({
   )
 }
 
-// Subcomponent: single page content with full height columns
+// Subcomponent: single page content with full height columns.
+// Locale/language hooks live only in the RealisticBook parent; this page
+// receives plain values/callbacks so each rendered leaf does not mount its
+// own i18n/language subscriptions.
 const RenderBiblePage: React.FC<{
   page: PageData
   pageNum: number
@@ -721,8 +758,12 @@ const RenderBiblePage: React.FC<{
   contextVerse: BibleVerse | null
   selectionPageId: number | null
   zoomScale: number
-  onVerseContextMenu: (v: BibleVerse, event: React.MouseEvent) => void
-}> = ({
+  interactive: boolean
+  languageId: BibleLanguageId
+  getBookName: (bookId: number, fallbackName?: string) => string
+  onVerseContextMenu: (v: BibleVerse, interactive: boolean, event: React.MouseEvent) => void
+  onVerseKeyboardMenu: (v: BibleVerse, interactive: boolean, element: HTMLElement) => void
+}> = React.memo(function RenderBiblePage({
   page,
   pageNum,
   activeBookId,
@@ -732,12 +773,25 @@ const RenderBiblePage: React.FC<{
   contextVerse,
   selectionPageId,
   zoomScale,
-  onVerseContextMenu
-}) => {
-  const { t, getBookName } = useBibleI18n()
-  const { languageId } = useBibleLanguage()
+  interactive,
+  languageId,
+  getBookName,
+  onVerseContextMenu,
+  onVerseKeyboardMenu
+}) {
   const activeBookName = getBookName(page.bookId, page.bookName || '')
-  const translationName = getBibleLanguage(languageId).translationName
+
+  const handleVerseKeyDown = (event: React.KeyboardEvent<HTMLElement>, v: BibleVerse) => {
+    if (event.defaultPrevented || event.repeat) return
+    const isContextKey =
+      event.key === 'ContextMenu' ||
+      (event.key === 'F10' && event.shiftKey)
+    if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar' || isContextKey) {
+      event.preventDefault()
+      event.stopPropagation()
+      onVerseKeyboardMenu(v, interactive, event.currentTarget)
+    }
+  }
 
   // If this is a dedicated book title page (rendered once per book)
   if (page.isBookTitlePage) {
@@ -901,18 +955,33 @@ const RenderBiblePage: React.FC<{
                 )}
                 <span
                   data-verse={v.verse}
-                  onContextMenu={(e) => onVerseContextMenu(v, e)}
+                  role={interactive ? 'button' : undefined}
+                  tabIndex={interactive ? 0 : -1}
+                  aria-label={
+                    interactive
+                      ? `${getBookName(v.bookId, v.bookName || activeBookName)} ${v.chapter}:${v.verse}`
+                      : undefined
+                  }
+                  aria-haspopup={interactive ? 'menu' : undefined}
+                  aria-expanded={interactive ? isContextSelected : undefined}
+                  title={
+                    interactive
+                      ? `${getBookName(v.bookId, v.bookName || activeBookName)} ${v.chapter}:${v.verse}`
+                      : undefined
+                  }
+                  onContextMenu={(e) => onVerseContextMenu(v, interactive, e)}
+                  onKeyDown={interactive ? (e) => handleVerseKeyDown(e, v) : undefined}
                   data-context-selected={isContextSelected ? 'true' : undefined}
                   data-page-selected={pageSelectedAttr}
                   style={{ color: BOOK_PAPER.ink }}
-                  className={`inline transition-colors rounded px-0.5 select-none ${
+                  className={`inline transition-colors motion-reduce:transition-none rounded px-0.5 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 ${
                     isContextSelected
                       ? 'bg-accent/10 ring-1 ring-accent/40'
                       : isHighlighted
                         ? 'bg-amber-300/60 ring-1 ring-amber-500 font-semibold'
                         : isPageSelected
                           ? 'bg-accent/10'
-                          : 'hover:bg-[#ede5cc]'
+                          : 'hover:bg-accent/10'
                   }`}
                 >
                   {!item.isContinuation && (
@@ -925,7 +994,10 @@ const RenderBiblePage: React.FC<{
                   )}
                   <span className="select-none" style={{ color: BOOK_PAPER.ink }}>{textToRender} </span>
                   {isBookmarked && !item.isContinuation && (
-                    <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#d97706] ml-0.5 align-middle select-none" />
+                    <span
+                      aria-hidden="true"
+                      className="inline-block w-1.5 h-1.5 rounded-full bg-amber-600 ml-0.5 align-middle select-none"
+                    />
                   )}
                 </span>
               </React.Fragment>
@@ -935,4 +1007,4 @@ const RenderBiblePage: React.FC<{
       </div>
     </div>
   )
-}
+})

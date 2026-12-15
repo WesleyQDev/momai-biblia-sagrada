@@ -59,20 +59,49 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   }
 
   try {
-    if (typeof document === 'undefined') return false
+    if (typeof document === 'undefined' || !document.body) return false
     const textarea = document.createElement('textarea')
     textarea.value = text
     textarea.setAttribute('readonly', '')
     textarea.style.position = 'fixed'
     textarea.style.opacity = '0'
-    document.body.appendChild(textarea)
-    textarea.select()
-    const ok = document.execCommand('copy')
-    document.body.removeChild(textarea)
-    return ok
+    try {
+      document.body.appendChild(textarea)
+      textarea.select()
+      return document.execCommand('copy')
+    } finally {
+      textarea.remove()
+    }
   } catch {
     return false
   }
+}
+
+/**
+ * Copies a verse using the same formatted text as shareVerse, so the
+ * clipboard content always matches what sharing would send. Resolves to
+ * false (instead of throwing) when the clipboard is unavailable or rejects,
+ * so callers can show localized feedback.
+ */
+export function copyVerse(
+  verse: BibleVerse,
+  bookName: string,
+  translationShort?: string
+): Promise<boolean> {
+  return copyTextToClipboard(buildVerseShareText(verse, bookName, translationShort))
+}
+
+/**
+ * Copies a hymn using the same formatted text as shareHymn. Callers should
+ * pass localized hymn/chorus labels; the Portuguese defaults only keep
+ * direct service calls usable.
+ */
+export function copyHymn(
+  hymn: HarpaHymn,
+  hymnLabel = 'Hino',
+  chorusLabel = 'Coro'
+): Promise<boolean> {
+  return copyTextToClipboard(buildHymnShareText(hymn, hymnLabel, chorusLabel))
 }
 
 /**
@@ -88,7 +117,7 @@ export async function requestShare(
 
   try {
     const shareApi =
-      (sdk as any)?.share ||
+      sdk?.share ||
       (typeof window !== 'undefined' && (window as any).MomAISDK?.share)
 
     if (shareApi && typeof shareApi.open === 'function') {

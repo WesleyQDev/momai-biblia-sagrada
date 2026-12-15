@@ -1,6 +1,6 @@
 {
   "name": "Santa Biblia",
-  "description": "Lectura, estudio devocional, búsqueda avanzada y automatizaciones de la Santa Biblia (edición Almeida) para MomAI. Úselo cuando el usuario solicite un versículo, pasaje, capítulo, libro bíblico, estudio bíblico o reflexión diaria.",
+  "description": "Lectura y estudio de la Santa Biblia en 6 idiomas y del Arpa Cristiana con sus 640 himnos, con búsqueda por versículo, capítulo, libro o himno, versículo del día y favoritos.",
   "category": "lifestyle",
   "testaments": {
     "AT": "Antiguo Testamento",
@@ -30,7 +30,7 @@
       "details_title_done_other": "Meta diaria completada ({count} capítulos leídos hoy)",
       "details_title_progress_one": "Meta diaria: {completed} de {goal} capítulo",
       "details_title_progress_other": "Meta diaria: {completed} de {goal} capítulos",
-      "details_overall": "{percent}% • {read}/1189 capítulos leídos en la Biblia",
+      "details_overall": "{percent}% • {read}/{total} capítulos leídos en la Biblia",
       "details_close_tooltip": "Haz clic para cerrar detalles",
       "prev_chapter_tooltip": "Capítulo anterior",
       "next_chapter_tooltip": "Próximo capítulo",
@@ -60,6 +60,7 @@
     "title": "Santa Biblia",
     "search_placeholder": "Ej: Juan 3:16, Himno 545, amor, luz...",
     "search_title": "Buscar en la Biblia y Arpa",
+    "search_clear": "Limpiar búsqueda",
     "search_no_results": "No se encontraron versículos para \"{query}\"",
     "search_reference": "Referencia",
     "search_excerpt": "Fragmento",
@@ -70,7 +71,6 @@
     "search_filter_harpa": "Arpa Cristiana",
     "search_section_verses": "Versículos",
     "search_section_harpa": "Arpa Cristiana",
-    "esc": "Esc",
     "new_testament": "Nuevo Testamento",
     "old_testament": "Antiguo Testamento",
     "bookmarks": "Marcadores",
@@ -83,6 +83,7 @@
     "subtitle": "640 himnos • En tu idioma, original en portugués",
     "index_title": "Índice del Arpa Cristiana",
     "search_placeholder": "Ej: 545, Porque Él Vive, lluvias...",
+    "clear_search": "Limpiar búsqueda",
     "search_no_results": "No se encontraron himnos para \"{query}\"",
     "filter_all": "Todos los himnos",
     "filter_favorites": "Favoritos",
@@ -92,6 +93,7 @@
     "chorus": "Coro",
     "copy": "Copiar",
     "copied": "¡Copiado!",
+    "copy_error": "No se pudo copiar. Inténtalo de nuevo.",
     "bookmark": "Marcador",
     "unbookmark": "Quitar marcador",
     "select_all": "Seleccionar todo",
@@ -103,7 +105,6 @@
     "click_flip_end": "Fin del Arpa Cristiana",
     "click_flip_start": "Inicio del Arpa Cristiana",
     "share": "Compartir",
-    "translated_badge": "Traducido",
     "original_badge": "Original en portugués"
   },
   "card": {
@@ -119,15 +120,9 @@
     "nt_count": "Nuevo Testamento ({count})"
   },
   "reading": {
-    "book_3d": "Libro 3D",
-    "scroll": "Continuo",
-    "prev_chapter": "Capítulo Anterior",
-    "prev": "Anterior",
-    "next_chapter": "Próximo Capítulo",
-    "next": "Siguiente",
-    "open_index": "Clic para abrir índice de libros y capítulos",
     "copy": "Copiar",
     "copied": "¡Copiado!",
+    "copy_error": "No se pudo copiar. Inténtalo de nuevo.",
     "bookmark": "Marcar",
     "select_all": "Seleccionar todo",
     "unbookmark": "Desmarcar",
@@ -137,8 +132,6 @@
     "click_flip_prev": "Clic para volver la página",
     "click_flip_prev_book": "Clic para el libro anterior",
     "click_flip_start": "Inicio de la Biblia",
-    "almeida_version": "Almeida Revista y Actualizada",
-    "book_not_found": "Libro no encontrado.",
     "share": "Compartir"
   },
   "bookmarks": {
@@ -161,13 +154,8 @@
     "remove_hymn": "Quitar himno de favoritos"
   },
   "header": {
-    "title": "Santa Biblia",
-    "subtitle": "Edición Almeida • 66 Libros",
     "home": "Inicio",
-    "reading": "Lectura",
-    "bookmarks": "Marcadores",
-    "index": "Índice",
-    "index_title": "Índice de la Biblia"
+    "index": "Índice"
   },
   "languages": {
     "button": "Idiomas",

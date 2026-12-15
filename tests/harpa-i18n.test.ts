@@ -21,6 +21,8 @@ const harpaKeys = [
   'harpa.chorus',
   'harpa.copy',
   'harpa.copied',
+  'harpa.copy_error',
+  'harpa.share',
   'harpa.bookmark',
   'harpa.unbookmark',
   'harpa.select_all',

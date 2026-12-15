@@ -1,6 +1,6 @@
 {
   "name": "Holy Bible",
-  "description": "Reading, devotional study, advanced search, and automations for the Holy Bible (Almeida edition) in MomAI. Use when the user asks for a verse, passage, chapter, Bible book, Bible study, or daily reflection.",
+  "description": "Read and study the Holy Bible in 6 languages and the Christian Harp with its 640 hymns, with search by verse, chapter, book or hymn, a daily verse, and bookmarks.",
   "category": "lifestyle",
   "testaments": {
     "AT": "Old Testament",
@@ -30,7 +30,7 @@
       "details_title_done_other": "Daily goal completed ({count} chapters read today)",
       "details_title_progress_one": "Daily goal: {completed} of {goal} chapter",
       "details_title_progress_other": "Daily goal: {completed} of {goal} chapters",
-      "details_overall": "{percent}% • {read}/1189 chapters read in the Bible",
+      "details_overall": "{percent}% • {read}/{total} chapters read in the Bible",
       "details_close_tooltip": "Click to close details",
       "prev_chapter_tooltip": "Previous chapter",
       "next_chapter_tooltip": "Next chapter",
@@ -60,6 +60,7 @@
     "title": "Holy Bible",
     "search_placeholder": "E.g. John 3:16, Hymn 545, love, light...",
     "search_title": "Search Bible and Harp",
+    "search_clear": "Clear search",
     "search_no_results": "No verses found for \"{query}\"",
     "search_reference": "Reference",
     "search_excerpt": "Excerpt",
@@ -70,7 +71,6 @@
     "search_filter_harpa": "Christian Harp",
     "search_section_verses": "Verses",
     "search_section_harpa": "Christian Harp",
-    "esc": "Esc",
     "new_testament": "New Testament",
     "old_testament": "Old Testament",
     "bookmarks": "Bookmarks",
@@ -83,6 +83,7 @@
     "subtitle": "640 hymns • In your language, original in Portuguese",
     "index_title": "Christian Harp Index",
     "search_placeholder": "E.g. 545, Because He Lives, showers...",
+    "clear_search": "Clear search",
     "search_no_results": "No hymns found for \"{query}\"",
     "filter_all": "All hymns",
     "filter_favorites": "Favorites",
@@ -92,6 +93,7 @@
     "chorus": "Chorus",
     "copy": "Copy",
     "copied": "Copied!",
+    "copy_error": "Could not copy. Please try again.",
     "bookmark": "Bookmark",
     "unbookmark": "Unmark",
     "select_all": "Select all",
@@ -103,7 +105,6 @@
     "click_flip_end": "End of the Christian Harp",
     "click_flip_start": "Beginning of the Christian Harp",
     "share": "Share",
-    "translated_badge": "Translated",
     "original_badge": "Portuguese original"
   },
   "card": {
@@ -119,15 +120,9 @@
     "nt_count": "New Testament ({count})"
   },
   "reading": {
-    "book_3d": "3D Book",
-    "scroll": "Continuous",
-    "prev_chapter": "Previous Chapter",
-    "prev": "Previous",
-    "next_chapter": "Next Chapter",
-    "next": "Next",
-    "open_index": "Click to open book and chapter index",
     "copy": "Copy",
     "copied": "Copied!",
+    "copy_error": "Could not copy. Please try again.",
     "bookmark": "Bookmark",
     "select_all": "Select all",
     "unbookmark": "Unmark",
@@ -137,8 +132,6 @@
     "click_flip_prev": "Click to go back a page",
     "click_flip_prev_book": "Click for previous book",
     "click_flip_start": "Start of the Bible",
-    "almeida_version": "Almeida Revised & Updated",
-    "book_not_found": "Book not found.",
     "share": "Share"
   },
   "bookmarks": {
@@ -161,13 +154,8 @@
     "remove_hymn": "Remove hymn from favorites"
   },
   "header": {
-    "title": "Holy Bible",
-    "subtitle": "Almeida Edition • 66 Books",
     "home": "Home",
-    "reading": "Reading",
-    "bookmarks": "Bookmarks",
-    "index": "Index",
-    "index_title": "Bible Index"
+    "index": "Index"
   },
   "languages": {
     "button": "Languages",

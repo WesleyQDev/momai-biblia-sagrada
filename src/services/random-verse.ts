@@ -33,6 +33,7 @@ export const randomVerseService = {
     // Try a few times to find a verse of ideal reading length (40 to 220 chars)
     for (let attempts = 0; attempts < 10; attempts++) {
       const randomBookInfo = books[Math.floor(Math.random() * books.length)]
+      if (!randomBookInfo) continue
       const rawBook = bibleData.getBookById(randomBookInfo.id)
       if (!rawBook || rawBook.chapters.length === 0) continue
 

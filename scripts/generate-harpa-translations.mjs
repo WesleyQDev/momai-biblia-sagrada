@@ -1,20 +1,39 @@
 #!/usr/bin/env node
 /**
- * Fills the Harpa Cristã translation overlays (title, stanzas, chorus) for
- * every supported language, skipping hymns that already have a valid entry.
+ * Validates the Harpa Crista datasets in assets/harpa/ and normalizes
+ * their metadata to reflect the actual coverage of each file.
  *
- * The Portuguese dataset is the source of truth. Each batch is serialized
- * with structural markers ([Hn], ---, [Cn]) that survive machine translation,
- * then parsed back and validated against the original structure. Hymns whose
- * translation does not mirror the original (stanza/chorus line counts) are
- * discarded, so the runtime keeps the Portuguese fallback for them.
+ * This script no longer translates anything. The existing overlays
+ * (en-US, es, fr, de, it) are legacy partial translations produced by an
+ * earlier pipeline that called an unofficial Google Translate endpoint.
+ * They were not editorially reviewed, and their coverage is partial:
+ * the runtime falls back to the Portuguese original for every hymn that
+ * an overlay does not contain. New translations must come from a licensed
+ * or human-reviewed source and be added and reviewed as data changes;
+ * they are never generated automatically here. This script makes no
+ * network calls.
+ *
+ * What a default run does:
+ *   1. Validates the Portuguese base dataset (harpa-crista.json).
+ *   2. Validates each in-scope translation overlay against the base:
+ *      hymn numbers, uniqueness and order, stanza and chorus structure,
+ *      and that no entry is still identical to the Portuguese original.
+ *   3. Rewrites truthful metadata on each in-scope file (actual hymn
+ *      counts, base total, language, kind/role, provenance) and writes
+ *      minified JSON. Hymn content itself is never edited, translated,
+ *      added, or removed by this script.
  *
  * Usage:
- *   node scripts/generate-harpa-translations.mjs               # all languages
- *   node scripts/generate-harpa-translations.mjs --lang=en-US  # one language
- *   node scripts/generate-harpa-translations.mjs --dry-run     # report only
+ *   node scripts/generate-harpa-translations.mjs                    # validate + rewrite all files
+ *   node scripts/generate-harpa-translations.mjs --check            # validate only, no writes, exit non-zero on error
+ *   node scripts/generate-harpa-translations.mjs --dry-run          # alias for --check
+ *   node scripts/generate-harpa-translations.mjs --lang=es          # one overlay only
+ *   node scripts/generate-harpa-translations.mjs --lang=pt-BR       # base dataset only
+ *
+ * --lang filters which files are validated for metadata and rewritten.
+ * The base dataset is always loaded and structurally validated as the
+ * reference for overlay checks.
  */
-
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -22,30 +41,24 @@ import { fileURLToPath } from 'node:url'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const HARPA_DIR = path.join(__dirname, '..', 'assets', 'harpa')
 
-const LANGUAGE_CODES = {
-  'en-US': 'en',
-  es: 'es',
-  fr: 'fr',
-  de: 'de',
-  it: 'it'
+const BASE_LANGUAGE = 'pt-BR'
+const OVERLAY_LANGUAGES = ['en-US', 'es', 'fr', 'de', 'it']
+const ALL_LANGUAGES = [BASE_LANGUAGE, ...OVERLAY_LANGUAGES]
+
+const TRANSLATION_METHOD =
+  'legacy machine-assisted translation (unofficial Google Translate endpoint), not editorially reviewed'
+
+function fileForLanguage(language) {
+  return language === BASE_LANGUAGE ? 'harpa-crista.json' : `harpa-${language}.json`
 }
-
-const MAX_BATCH_CHARS = 2600
-const MAX_BATCH_HYMNS = 4
-const REQUEST_DELAY_MS = 400
-const RETRY_DELAYS_MS = [3000, 10000, 30000]
-const TRANSLATE_URL = 'https://translate.googleapis.com/translate_a/single'
-const USER_AGENT =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'))
 }
 
-function writeJson(filePath, data) {
-  const payload = `${JSON.stringify(data, null, 2)}\n`
+function writeJsonMinified(filePath, data) {
+  const payload = `${JSON.stringify(data)}\n`
+  const byteLength = Buffer.byteLength(payload, 'utf8')
   const tmpPath = `${filePath}.tmp`
   // Windows can briefly hold the target (indexer/AV/editor), so retry the
   // rename and fall back to a direct overwrite when rename keeps failing.
@@ -54,7 +67,7 @@ function writeJson(filePath, data) {
     try {
       fs.writeFileSync(tmpPath, payload, 'utf8')
       fs.renameSync(tmpPath, filePath)
-      return
+      return byteLength
     } catch (err) {
       lastError = err
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200 * (attempt + 1))
@@ -63,288 +76,277 @@ function writeJson(filePath, data) {
   try {
     fs.writeFileSync(filePath, payload, 'utf8')
     fs.rmSync(tmpPath, { force: true })
+    return byteLength
   } catch {
     throw lastError
   }
 }
 
-function serializeHymn(hymn) {
-  const lines = [`[H${hymn.number}]`, hymn.title]
-  for (const stanza of hymn.stanzas) {
-    lines.push('---')
-    lines.push(...stanza)
-  }
-  if (hymn.chorus && hymn.chorus.length > 0) {
-    lines.push(`[C${hymn.number}]`)
-    lines.push(...hymn.chorus)
-  }
-  return lines
+function isNonEmptyString(value) {
+  return typeof value === 'string' && value.trim() !== ''
 }
 
-function serializeBatch(hymns) {
-  return hymns.flatMap(serializeHymn).join('\n')
+function chorusLines(hymn) {
+  return Array.isArray(hymn.chorus) && hymn.chorus.length > 0 ? hymn.chorus : null
 }
 
-function parseBatch(text, expectedNumbers) {
-  const lines = text.split(/\r?\n/).map((line) => line.trim())
-  const hymns = []
-  let current = null
-  let target = null
-
-  const closeCurrent = () => {
-    if (current) hymns.push(current)
-    current = null
-    target = null
+function validateHymnStructure(hymn, label, errors) {
+  const where = `${label} hymn ${hymn && hymn.number}`
+  if (!hymn || typeof hymn !== 'object' || Array.isArray(hymn)) {
+    errors.push(`${label}: hymn entry must be an object`)
+    return
   }
-
-  for (const line of lines) {
-    const head = line.match(/^\[H(\d+)\]$/)
-    if (head) {
-      closeCurrent()
-      current = { number: Number(head[1]), title: '', stanzas: [], chorus: undefined, _chorus: false }
-      target = 'title'
-      continue
-    }
-    const chorus = line.match(/^\[C(\d+)\]$/)
-    if (chorus) {
-      if (!current || current.number !== Number(chorus[1])) return null
-      current.chorus = []
-      current._chorus = true
-      target = 'chorus'
-      continue
-    }
-    if (!current) return null
-    if (line === '---') {
-      if (target === 'title') return null
-      if (current._chorus) return null
-      current.stanzas.push([])
-      target = 'stanza'
-      continue
-    }
-    if (target === 'title') {
-      if (current.title) return null
-      current.title = line
-      target = 'body'
-      continue
-    }
-    if (target === 'chorus') {
-      current.chorus.push(line)
-      continue
-    }
-    if (target === 'stanza' || target === 'body') {
-      if (current.stanzas.length === 0) return null
-      current.stanzas[current.stanzas.length - 1].push(line)
-      continue
-    }
-    return null
+  if (!Number.isInteger(hymn.number)) {
+    errors.push(`${label}: hymn number ${JSON.stringify(hymn.number)} is not an integer`)
   }
-  closeCurrent()
-
-  const numbers = hymns.map((hymn) => hymn.number)
-  if (numbers.length !== expectedNumbers.length) return null
-  if (numbers.some((number, index) => number !== expectedNumbers[index])) return null
-  for (const hymn of hymns) delete hymn._chorus
-  return hymns
-}
-
-function validateTranslation(original, translated) {
-  if (!translated) return false
-  if (!translated.title || !translated.title.trim()) return false
-  if (translated.stanzas.length !== original.stanzas.length) return false
-
-  const nonEmpty = (value) => typeof value === 'string' && value.trim() !== ''
-  for (let i = 0; i < original.stanzas.length; i++) {
-    const expected = original.stanzas[i]
-    const got = translated.stanzas[i]
-    if (!Array.isArray(got) || got.length !== expected.length) return false
-    if (got.some((line) => !nonEmpty(line))) return false
+  if (!isNonEmptyString(hymn.title)) {
+    errors.push(`${where}: title must be a non-empty string`)
   }
-
-  const originalHasChorus = Array.isArray(original.chorus) && original.chorus.length > 0
-  if (originalHasChorus) {
-    if (!Array.isArray(translated.chorus)) return false
-    if (translated.chorus.length !== original.chorus.length) return false
-    if (translated.chorus.some((line) => !nonEmpty(line))) return false
-  } else if (translated.chorus && translated.chorus.length > 0) {
-    return false
-  }
-
-  const originalText = JSON.stringify({
-    title: original.title,
-    stanzas: original.stanzas,
-    chorus: original.chorus ?? null
-  })
-  const translatedText = JSON.stringify({
-    title: translated.title,
-    stanzas: translated.stanzas,
-    chorus: translated.chorus ?? null
-  })
-  return originalText !== translatedText
-}
-
-async function translateChunk(text, targetCode) {
-  const url = new URL(TRANSLATE_URL)
-  url.searchParams.set('client', 'dict-chrome-ex')
-  url.searchParams.set('sl', 'pt')
-  url.searchParams.set('tl', targetCode)
-  url.searchParams.set('dt', 't')
-  url.searchParams.set('q', text)
-
-  let lastError = null
-  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
-    try {
-      const response = await fetch(url, {
-        headers: { 'User-Agent': USER_AGENT },
-        signal: AbortSignal.timeout(30000)
-      })
-      if (response.ok) {
-        const data = await response.json()
-        const segments = Array.isArray(data[0]) ? data[0] : []
-        const translated = segments.map((segment) => (Array.isArray(segment) ? segment[0] : '')).join('')
-        if (translated.trim()) return translated
-        lastError = new Error('empty translation')
-      } else {
-        lastError = new Error(`HTTP ${response.status}`)
-        if (response.status !== 429 && response.status < 500) break
+  if (!Array.isArray(hymn.stanzas) || hymn.stanzas.length === 0) {
+    errors.push(`${where}: stanzas must be a non-empty array`)
+  } else {
+    hymn.stanzas.forEach((stanza, stanzaIndex) => {
+      if (!Array.isArray(stanza) || stanza.length === 0) {
+        errors.push(`${where}: stanza ${stanzaIndex + 1} must be a non-empty array of lines`)
+        return
       }
-    } catch (err) {
-      lastError = err
-    }
-    if (attempt < RETRY_DELAYS_MS.length) await sleep(RETRY_DELAYS_MS[attempt])
-  }
-  throw lastError ?? new Error('translation failed')
-}
-
-function buildBatches(hymns) {
-  const batches = []
-  let current = []
-  let chars = 0
-  for (const hymn of hymns) {
-    const hymnChars = serializeHymn(hymn).join('\n').length + 1
-    if (
-      current.length > 0 &&
-      (current.length >= MAX_BATCH_HYMNS || chars + hymnChars > MAX_BATCH_CHARS)
-    ) {
-      batches.push(current)
-      current = []
-      chars = 0
-    }
-    current.push(hymn)
-    chars += hymnChars
-  }
-  if (current.length > 0) batches.push(current)
-  return batches
-}
-
-function isValidExisting(entry, original) {
-  if (!entry) return false
-  if (entry.number !== original.number) return false
-  if (!Array.isArray(entry.stanzas)) return false
-  if (entry.stanzas.length !== original.stanzas.length) return false
-  if (!entry.title || !entry.title.trim()) return false
-  if (JSON.stringify(entry.stanzas) === JSON.stringify(original.stanzas)) return false
-  return true
-}
-
-async function generateLanguage(baseHymns, languageId, { dryRun }) {
-  const targetCode = LANGUAGE_CODES[languageId]
-  const overlayPath = path.join(HARPA_DIR, `harpa-${languageId}.json`)
-  const overlay = readJson(overlayPath)
-  const existing = new Map((overlay.hymns ?? []).map((hymn) => [hymn.number, hymn]))
-
-  const missing = baseHymns.filter((hymn) => !isValidExisting(existing.get(hymn.number), hymn))
-  console.log(
-    `[${languageId}] ${existing.size} existing, ${missing.length} to translate (${baseHymns.length} total)`
-  )
-  if (missing.length === 0) return { translated: 0, skipped: 0 }
-  if (dryRun) return { translated: 0, skipped: missing.length }
-
-  const batches = buildBatches(missing)
-  let translated = 0
-  let skipped = 0
-
-  for (const batch of batches) {
-    const numbers = batch.map((hymn) => hymn.number)
-    let parsed = null
-    try {
-      const output = await translateChunk(serializeBatch(batch), targetCode)
-      parsed = parseBatch(output, numbers)
-    } catch (err) {
-      console.warn(`[${languageId}] batch ${numbers[0]}..${numbers[numbers.length - 1]} failed: ${err.message}`)
-      parsed = null
-    }
-
-    const valid = new Map()
-    if (parsed) {
-      for (const hymn of parsed) {
-        const original = baseHymns.find((item) => item.number === hymn.number)
-        if (validateTranslation(original, hymn)) valid.set(hymn.number, hymn)
-      }
-    }
-
-    for (const original of batch) {
-      let result = valid.get(original.number)
-      if (!result) {
-        await sleep(REQUEST_DELAY_MS)
-        try {
-          const output = await translateChunk(serializeHymn(original), targetCode)
-          const single = parseBatch(output, [original.number])
-          if (single && validateTranslation(original, single[0])) result = single[0]
-        } catch (err) {
-          console.warn(`[${languageId}] hymn ${original.number} retry failed: ${err.message}`)
+      stanza.forEach((line, lineIndex) => {
+        if (!isNonEmptyString(line)) {
+          errors.push(`${where}: stanza ${stanzaIndex + 1} line ${lineIndex + 1} must be a non-empty string`)
         }
-      }
-      if (result) {
-        existing.set(original.number, result)
-        translated++
-      } else {
-        skipped++
-        console.warn(`[${languageId}] hymn ${original.number} kept Portuguese (invalid translation)`)
+      })
+    })
+  }
+  if ('chorus' in hymn && hymn.chorus !== undefined) {
+    if (!Array.isArray(hymn.chorus)) {
+      errors.push(`${where}: chorus must be an array when present`)
+    } else {
+      hymn.chorus.forEach((line, lineIndex) => {
+        if (!isNonEmptyString(line)) {
+          errors.push(`${where}: chorus line ${lineIndex + 1} must be a non-empty string`)
+        }
+      })
+    }
+  }
+}
+
+function validateSequence(hymns, label, errors, { maxNumber, requireContiguousFromOne }) {
+  let previous = 0
+  for (let i = 0; i < hymns.length; i++) {
+    const number = hymns[i]?.number
+    if (!Number.isInteger(number)) continue // already reported by structure validation
+    if (requireContiguousFromOne && number !== i + 1) {
+      errors.push(`${label}: hymn at position ${i + 1} has number ${number}, expected ${i + 1} (base numbers must be sorted and contiguous from 1)`)
+      return
+    }
+    if (number <= previous) {
+      errors.push(`${label}: hymn numbers must be unique and sorted ascending (position ${i + 1} has ${number} after ${previous})`)
+      return
+    }
+    if (maxNumber !== undefined && (number < 1 || number > maxNumber)) {
+      errors.push(`${label}: hymn number ${number} is outside the valid range 1..${maxNumber}`)
+      return
+    }
+    previous = number
+  }
+}
+
+function validateOverlayAgainstBase(hymn, original, label, errors) {
+  const where = `${label} hymn ${hymn.number}`
+  if (!original) {
+    errors.push(`${where}: no matching hymn in the base dataset`)
+    return
+  }
+  if (!Array.isArray(hymn.stanzas) || !Array.isArray(original.stanzas)) return // already reported
+  if (hymn.stanzas.length !== original.stanzas.length) {
+    errors.push(`${where}: stanza count ${hymn.stanzas.length} does not match base (${original.stanzas.length})`)
+  } else {
+    for (let i = 0; i < original.stanzas.length; i++) {
+      const got = hymn.stanzas[i]
+      if (!Array.isArray(got) || got.length !== original.stanzas[i].length) {
+        errors.push(`${where}: stanza ${i + 1} line count ${Array.isArray(got) ? got.length : 'n/a'} does not match base (${original.stanzas[i].length})`)
       }
     }
-
-    overlay.hymns = [...existing.values()].sort((a, b) => a.number - b.number)
-    overlay.totalHymns = baseHymns.length
-    writeJson(overlayPath, overlay)
-    console.log(`[${languageId}] progress ${translated + skipped}/${missing.length}`)
-    await sleep(REQUEST_DELAY_MS)
   }
-
-  return { translated, skipped }
+  const originalChorus = chorusLines(original)
+  const translatedChorus = chorusLines(hymn)
+  if ((originalChorus === null) !== (translatedChorus === null)) {
+    errors.push(`${where}: chorus presence does not match base (base ${originalChorus ? 'has' : 'has no'} chorus, overlay ${translatedChorus ? 'has' : 'has no'} chorus)`)
+  } else if (originalChorus && translatedChorus.length !== originalChorus.length) {
+    errors.push(`${where}: chorus line count ${translatedChorus.length} does not match base (${originalChorus.length})`)
+  }
+  const translatedText = JSON.stringify({ title: hymn.title, stanzas: hymn.stanzas, chorus: translatedChorus })
+  const originalText = JSON.stringify({ title: original.title, stanzas: original.stanzas, chorus: originalChorus })
+  if (translatedText === originalText) {
+    errors.push(`${where}: entry is identical to the Portuguese base (untranslated)`)
+  }
 }
 
-async function main() {
+function expectedBaseMetadata(hymnCount) {
+  return {
+    source: `Harpa Cristã: ${hymnCount} hymns (Portuguese original, base dataset)`,
+    totalHymns: hymnCount,
+    language: BASE_LANGUAGE,
+    role: 'base'
+  }
+}
+
+function expectedOverlayMetadata(language, hymnCount, baseTotalHymns) {
+  return {
+    source: `Harpa Cristã translation overlay (${language}): ${hymnCount} of ${baseTotalHymns} hymns, Portuguese fallback for missing hymns`,
+    totalHymns: hymnCount,
+    translatedHymns: hymnCount,
+    baseTotalHymns,
+    language,
+    kind: 'translation-overlay',
+    translationMethod: TRANSLATION_METHOD
+  }
+}
+
+function collectMetadataErrors(dataset, expected, label) {
+  const errors = []
+  for (const [key, value] of Object.entries(expected)) {
+    if (dataset[key] !== value) {
+      errors.push(`${label}: metadata "${key}" is ${JSON.stringify(dataset[key])}, expected ${JSON.stringify(value)}`)
+    }
+  }
+  for (const key of Object.keys(dataset)) {
+    if (key !== 'hymns' && !(key in expected)) {
+      errors.push(`${label}: unexpected metadata field "${key}"`)
+    }
+  }
+  return errors
+}
+
+function loadDataset(language, structuralErrors) {
+  const filePath = path.join(HARPA_DIR, fileForLanguage(language))
+  let dataset
+  try {
+    dataset = readJson(filePath)
+  } catch (err) {
+    structuralErrors.push(`${filePath}: cannot read or parse JSON (${err.message})`)
+    return { language, filePath, dataset: null, hymns: [] }
+  }
+  if (!dataset || typeof dataset !== 'object' || Array.isArray(dataset)) {
+    structuralErrors.push(`${filePath}: top level must be a JSON object`)
+    return { language, filePath, dataset: null, hymns: [] }
+  }
+  if (!Array.isArray(dataset.hymns)) {
+    structuralErrors.push(`${filePath}: "hymns" must be an array`)
+    return { language, filePath, dataset, hymns: [] }
+  }
+  return { language, filePath, dataset, hymns: dataset.hymns }
+}
+
+function main() {
   const args = process.argv.slice(2)
-  const dryRun = args.includes('--dry-run')
-  const langArg = args.find((arg) => arg.startsWith('--lang='))
-  const requested = langArg ? langArg.slice('--lang='.length) : null
-
-  if (requested && !(requested in LANGUAGE_CODES)) {
-    console.error(`Unknown language: ${requested}. Use one of: ${Object.keys(LANGUAGE_CODES).join(', ')}`)
+  const checkOnly = args.includes('--check') || args.includes('--dry-run')
+  let requested = null
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (arg === '--check' || arg === '--dry-run') continue
+    if (arg.startsWith('--lang=')) {
+      requested = arg.slice('--lang='.length)
+    } else if (arg === '--lang' && i + 1 < args.length) {
+      requested = args[++i]
+    } else {
+      console.error(`Unknown or incomplete argument: ${arg}`)
+      console.error('Usage: node scripts/generate-harpa-translations.mjs [--check|--dry-run] [--lang=<language>]')
+      process.exit(1)
+    }
+  }
+  if (requested !== null && requested === '') requested = null
+  if (requested && !ALL_LANGUAGES.includes(requested)) {
+    console.error(`Unknown language: ${requested}. Use one of: ${ALL_LANGUAGES.join(', ')}`)
     process.exit(1)
   }
 
-  const base = readJson(path.join(HARPA_DIR, 'harpa-crista.json'))
-  const baseHymns = [...base.hymns].sort((a, b) => a.number - b.number)
-  if (baseHymns.length !== base.totalHymns) {
-    console.error(`Base dataset mismatch: ${baseHymns.length} hymns vs totalHymns ${base.totalHymns}`)
+  const inScope = requested ? [requested] : ALL_LANGUAGES
+  const structuralErrors = []
+  const metadataErrors = []
+
+  // The base dataset is always the structural reference for overlays.
+  const baseLoaded = loadDataset(BASE_LANGUAGE, structuralErrors)
+  const baseHymns = baseLoaded.hymns
+  const baseTotalHymns = baseHymns.length
+
+  for (const hymn of baseHymns) validateHymnStructure(hymn, `${BASE_LANGUAGE} (base)`, structuralErrors)
+  validateSequence(baseHymns, `${BASE_LANGUAGE} (base)`, structuralErrors, {
+    requireContiguousFromOne: true
+  })
+
+  if (baseLoaded.dataset && inScope.includes(BASE_LANGUAGE)) {
+    metadataErrors.push(...collectMetadataErrors(baseLoaded.dataset, expectedBaseMetadata(baseTotalHymns), BASE_LANGUAGE))
+  }
+
+  const baseByNumber = new Map()
+  for (const hymn of baseHymns) {
+    if (Number.isInteger(hymn?.number)) baseByNumber.set(hymn.number, hymn)
+  }
+
+  console.log(`[${BASE_LANGUAGE}] base hymns: ${baseTotalHymns}`)
+
+  const overlays = []
+  for (const language of OVERLAY_LANGUAGES) {
+    if (!inScope.includes(language)) continue
+    const loaded = loadDataset(language, structuralErrors)
+    const { hymns } = loaded
+    for (const hymn of hymns) validateHymnStructure(hymn, language, structuralErrors)
+    validateSequence(hymns, language, structuralErrors, {
+      maxNumber: baseTotalHymns,
+      requireContiguousFromOne: false
+    })
+    for (const hymn of hymns) {
+      if (Number.isInteger(hymn?.number)) {
+        validateOverlayAgainstBase(hymn, baseByNumber.get(hymn.number), language, structuralErrors)
+      }
+    }
+    if (loaded.dataset) {
+      metadataErrors.push(
+        ...collectMetadataErrors(loaded.dataset, expectedOverlayMetadata(language, hymns.length, baseTotalHymns), language)
+      )
+    }
+    overlays.push(loaded)
+    console.log(`[${language}] overlay hymns: ${hymns.length} of ${baseTotalHymns} base hymns`)
+  }
+
+  if (structuralErrors.length > 0) {
+    for (const error of structuralErrors) console.error(`error: ${error}`)
+    console.error(`validation failed with ${structuralErrors.length} structural error(s); no files were written`)
     process.exit(1)
   }
 
-  const languages = requested ? [requested] : Object.keys(LANGUAGE_CODES)
-  let totalTranslated = 0
-  let totalSkipped = 0
-
-  for (const languageId of languages) {
-    const result = await generateLanguage(baseHymns, languageId, { dryRun })
-    totalTranslated += result.translated
-    totalSkipped += result.skipped
+  if (checkOnly) {
+    if (metadataErrors.length > 0) {
+      for (const error of metadataErrors) console.error(`error: ${error}`)
+      console.error(
+        `validation failed: metadata does not match actual coverage for ${inScope.join(', ')} (run without --check to normalize metadata and minify)`
+      )
+      process.exit(1)
+    }
+    console.log(`check passed: base ${baseTotalHymns} hymns, metadata matches actual coverage for ${inScope.join(', ')}`)
+    return
   }
 
-  console.log(`Done. translated=${totalTranslated} skipped=${totalSkipped} dryRun=${dryRun}`)
+  for (const error of metadataErrors) console.log(`normalizing metadata: ${error}`)
+
+  const targets = []
+  if (inScope.includes(BASE_LANGUAGE)) targets.push({ ...baseLoaded, expected: expectedBaseMetadata(baseTotalHymns) })
+  for (const loaded of overlays) {
+    targets.push({ ...loaded, expected: expectedOverlayMetadata(loaded.language, loaded.hymns.length, baseTotalHymns) })
+  }
+
+  for (const target of targets) {
+    const normalized = { ...target.expected, hymns: target.hymns }
+    const bytes = writeJsonMinified(target.filePath, normalized)
+    console.log(`wrote ${target.filePath} (${target.hymns.length} hymns, ${bytes} bytes, minified)`)
+  }
+  console.log('done: metadata normalized and JSON minified (hymn content unchanged)')
 }
 
-main().catch((err) => {
+try {
+  main()
+} catch (err) {
   console.error(err)
   process.exit(1)
-})
+}

@@ -3,6 +3,18 @@
 export const MIN_FIT_SCALE = 0.5
 export const MAX_FIT_SCALE = 1.8
 
+// Reader text zoom bounds, kept in sync with bibleStorage.getTextZoom/setTextZoom.
+export const TEXT_ZOOM_MIN = 0.75
+export const TEXT_ZOOM_MAX = 1.8
+export const TEXT_ZOOM_DEFAULT = 0.95
+
+/** Clamps a reader zoom value to the persisted range (non-finite falls back). */
+export function clampTextZoom(zoom: unknown, fallback = TEXT_ZOOM_DEFAULT): number {
+  const value = typeof zoom === 'number' ? zoom : Number(zoom)
+  if (!Number.isFinite(value)) return fallback
+  return Math.max(TEXT_ZOOM_MIN, Math.min(TEXT_ZOOM_MAX, +value.toFixed(2)))
+}
+
 /**
  * Scale factor that makes content of `naturalHeight` fit into
  * `availableHeight` without scrolling. Grows up to MAX_FIT_SCALE when the

@@ -30,7 +30,7 @@ describe('Hymn favorites appear in the bookmarks tab', () => {
 
   it('navigates to the hymn when its row is clicked', () => {
     const { container, onNavigateToHymn } = renderBookmarks([500])
-    const row = Array.from(container.querySelectorAll('div')).find(
+    const row = Array.from(container.querySelectorAll('button')).find(
       (el) => el.className.includes('cursor-pointer') && el.textContent?.includes('Quero ver a Jesus Cristo')
     )
     expect(row).toBeTruthy()

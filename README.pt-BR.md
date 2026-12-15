@@ -1,6 +1,6 @@
 # Bíblia Sagrada para MomAI
 
-Leia a Bíblia no seu ritmo, marque os versículos que falaram com você e continue de onde parou. A extensão funciona offline e também traz a Harpa Cristã completa.
+Leia a Bíblia no seu ritmo, marque os versículos que falaram com você e continue de onde parou. A extensão funciona offline e inclui a Harpa Cristã (640 hinos em português e inglês; tradução parcial nos outros idiomas).
 
 ## O que tem dentro
 
@@ -10,7 +10,7 @@ Leia a Bíblia no seu ritmo, marque os versículos que falaram com você e conti
 - Marcadores e cópia de versículos.
 - Histórico de leitura para voltar ao último capítulo.
 - Metas diárias e sequência de dias na área de widgets do MomAI.
-- Harpa Cristã com os 640 hinos, busca por número, título ou trecho e favoritos.
+- Harpa Cristã, com busca por número, título ou trecho da letra e favoritos (640 hinos em português e inglês; parcial nos outros idiomas).
 - Conversar com a MomAI sobre a passagem, pedir para ler um capítulo ou entender o contexto.
 - Leitura em duas colunas, com virada de página, no mesmo estilo de um livro.
 - Funciona sem internet.
@@ -20,7 +20,7 @@ Leia a Bíblia no seu ritmo, marque os versículos que falaram com você e conti
 1. Abra o MomAI e clique no ícone da Bíblia.
 2. Na tela inicial, leia o versículo do dia ou pesquise uma passagem.
 3. Abra o índice para escolher livro e capítulo.
-4. Clique em um versículo para favoritar ou copiar.
+4. Clique com o botão direito em um versículo para favoritar ou copiar.
 5. Para abrir a Harpa Cristã, use o botão no centro da tela inicial.
 6. Você também pode pedir no chat: "MomAI, leia o Salmo 91."
 
@@ -30,7 +30,7 @@ A Bíblia em português usa a tradução de João Ferreira de Almeida, em domín
 
 ## Harpa Cristã
 
-A Harpa Cristã tem os 640 hinos do hinário. Você pode buscar por número, título ou trecho da letra, marcar favoritos e continuar no último hino. Os hinos abrem no mesmo leitor em formato de livro da Bíblia, com duas colunas e virada de página. O texto original está em português e continua assim quando não há tradução. Para abrir, use o botão central da tela inicial.
+A Harpa Cristã tem os 640 hinos em português e inglês, 320 em espanhol, 244 em francês, 229 em alemão e apenas 2 em italiano. Você pode buscar por número, título ou trecho da letra, marcar favoritos e continuar no último hino. Os hinos sem tradução no idioma escolhido são mostrados em português. Os hinos abrem no mesmo leitor em formato de livro da Bíblia, com duas colunas e virada de página. Para abrir, use o botão central da tela inicial.
 
 ## Privacidade
 

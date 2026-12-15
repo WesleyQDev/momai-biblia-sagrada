@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { vi } from 'vitest'
 
-export function useExtensionVisibility(isActive: boolean = true) {
+export function useExtensionVisibility(isActive: boolean = true, _extensionId?: string) {
   return isActive
 }
 

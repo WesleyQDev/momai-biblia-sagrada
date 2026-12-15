@@ -1,6 +1,6 @@
 # Sacra Bibbia per MomAI
 
-Leggi la Bibbia con i tuoi tempi, segna i versetti che ti hanno parlato e riprendi da dove ti sei fermato. L'estensione funziona offline e include anche l'Arpa Cristiana completa.
+Leggi la Bibbia con i tuoi tempi, segna i versetti che ti hanno parlato e riprendi da dove ti sei fermato. L'estensione funziona offline e include l'Arpa Cristiana (640 inni in portoghese e inglese; traduzioni parziali nelle altre lingue).
 
 ## Cosa contiene
 
@@ -10,7 +10,7 @@ Leggi la Bibbia con i tuoi tempi, segna i versetti che ti hanno parlato e ripren
 - Segnalibri e copia dei versetti.
 - Cronologia di lettura per tornare all'ultimo capitolo.
 - Obiettivi giornalieri e serie di giorni nell'area widget di MomAI.
-- L'Arpa Cristiana con i 640 inni, ricerca per numero, titolo o estratto del testo e preferiti.
+- L'Arpa Cristiana, con ricerca per numero, titolo o estratto del testo e preferiti (640 inni in portoghese e inglese; parziale nelle altre lingue).
 - Parlare con MomAI di un brano, chiedergli di leggere un capitolo o aiutarti a capire il contesto.
 - Lettura a due colonne, con voltata di pagina, come in un libro.
 - Funziona senza internet.
@@ -20,7 +20,7 @@ Leggi la Bibbia con i tuoi tempi, segna i versetti che ti hanno parlato e ripren
 1. Apri MomAI e fai clic sull'icona della Bibbia.
 2. Nella schermata iniziale, leggi il versetto del giorno o cerca un brano.
 3. Apri l'indice per scegliere libro e capitolo.
-4. Fai clic su un versetto per metterlo tra i preferiti o copiarlo.
+4. Fai clic con il pulsante destro su un versetto per aggiungerlo ai segnalibri o copiarlo.
 5. Per aprire l'Arpa Cristiana, usa il pulsante al centro della schermata iniziale.
 6. Puoi anche chiedere nella chat: "MomAI, leggi il Salmo 91."
 
@@ -30,7 +30,7 @@ La Bibbia in portoghese usa la traduzione di João Ferreira de Almeida, di pubbl
 
 ## Arpa Cristiana
 
-L'Arpa Cristiana contiene i 640 inni dell'innario. Puoi cercare per numero, titolo o estratto del testo, segnare i preferiti e riprendere dall'ultimo inno. Gli inni si aprono nello stesso lettore in formato libro della Bibbia, con due colonne e voltata di pagina. Il testo originale è in portoghese e resta così quando manca una traduzione. Per aprirla, usa il pulsante centrale della schermata iniziale.
+L'Arpa Cristiana contiene i 640 inni dell'innario in portoghese e inglese, 320 in spagnolo, 244 in francese, 229 in tedesco e solo 2 in italiano. Puoi cercare per numero, titolo o estratto del testo, segnare i preferiti e riprendere dall'ultimo inno. Gli inni senza traduzione nella lingua scelta restano in portoghese. Gli inni si aprono nello stesso lettore in formato libro della Bibbia, con due colonne e voltata di pagina. Per aprirla, usa il pulsante centrale della schermata iniziale.
 
 ## Privacy
 

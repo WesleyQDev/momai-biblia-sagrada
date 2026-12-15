@@ -9,6 +9,10 @@ import { bibleData } from '../src/services/bible-data'
 // between tests or portaled context menus leak into the next case.
 afterEach(() => {
   cleanup()
+  // jsdom creates a selection range whenever an element receives focus (the
+  // context menu focuses its first item on open), which would otherwise leak
+  // into the next case and look like a native text selection.
+  window.getSelection()?.removeAllRanges()
   delete (window.navigator as unknown as { clipboard?: unknown }).clipboard
 })
 
@@ -127,6 +131,10 @@ describe('Bible verse right-click context menu', () => {
     const { container } = renderBook()
     await settle()
     const menu = await openMenuOnVerse(container)
+    // The menu focused its first item on open, which jsdom reports as a
+    // selection range; clear it so the assertion below measures only the
+    // select-all action itself.
+    window.getSelection()?.removeAllRanges()
     await act(async () => {
       fireEvent.click(within(menu).getByText('Selecionar tudo'))
     })

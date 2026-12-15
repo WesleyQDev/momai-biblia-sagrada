@@ -1,6 +1,6 @@
 {
   "name": "Bíblia Sagrada",
-  "description": "Leitura, estudo devocional, busca avançada e automações da Bíblia Sagrada completa (tradução Almeida) para a MomAI. Use quando o usuario pedir versículo, passagem, capítulo, livro da Bíblia, estudo bíblico ou reflexão diária.",
+  "description": "Leitura e estudo da Bíblia Sagrada em 6 idiomas e da Harpa Cristã com os 640 hinos, com busca por versículo, capítulo, livro ou hino, versículo do dia e favoritos.",
   "category": "lifestyle",
   "testaments": {
     "AT": "Antigo Testamento",
@@ -30,7 +30,7 @@
       "details_title_done_other": "Meta diária concluída ({count} capítulos lidos hoje)",
       "details_title_progress_one": "Meta diária: {completed} de {goal} capítulo",
       "details_title_progress_other": "Meta diária: {completed} de {goal} capítulos",
-      "details_overall": "{percent}% • {read}/1189 capítulos lidos na Bíblia",
+      "details_overall": "{percent}% • {read}/{total} capítulos lidos na Bíblia",
       "details_close_tooltip": "Clique para fechar detalhes",
       "prev_chapter_tooltip": "Capítulo anterior",
       "next_chapter_tooltip": "Próximo capítulo",
@@ -60,6 +60,7 @@
     "title": "Bíblia Sagrada",
     "search_placeholder": "Ex: João 3:16, Hino 545, amor, luz...",
     "search_title": "Buscar na Bíblia e Harpa",
+    "search_clear": "Limpar busca",
     "search_no_results": "Nenhum versículo encontrado para \"{query}\"",
     "search_reference": "Referência",
     "search_excerpt": "Trecho",
@@ -70,7 +71,6 @@
     "search_filter_harpa": "Harpa Cristã",
     "search_section_verses": "Versículos",
     "search_section_harpa": "Harpa Cristã",
-    "esc": "Esc",
     "new_testament": "Novo testamento",
     "old_testament": "Velho Testamento",
     "bookmarks": "Marcadores",
@@ -83,6 +83,7 @@
     "subtitle": "640 hinos • No seu idioma, original em português",
     "index_title": "Índice da Harpa Cristã",
     "search_placeholder": "Ex: 545, Porque Ele Vive, chuvas...",
+    "clear_search": "Limpar busca",
     "search_no_results": "Nenhum hino encontrado para \"{query}\"",
     "filter_all": "Todos os hinos",
     "filter_favorites": "Favoritos",
@@ -92,6 +93,7 @@
     "chorus": "Coro",
     "copy": "Copiar",
     "copied": "Copiado!",
+    "copy_error": "Não foi possível copiar. Tente novamente.",
     "bookmark": "Marcador",
     "unbookmark": "Desmarcar",
     "select_all": "Selecionar tudo",
@@ -103,7 +105,6 @@
     "click_flip_end": "Fim da Harpa Cristã",
     "click_flip_start": "Início da Harpa Cristã",
     "share": "Compartilhar",
-    "translated_badge": "Traduzido",
     "original_badge": "Original em português"
   },
   "card": {
@@ -119,15 +120,9 @@
     "nt_count": "Novo Testamento ({count})"
   },
   "reading": {
-    "book_3d": "Livro 3D",
-    "scroll": "Contínuo",
-    "prev_chapter": "Capítulo Anterior",
-    "prev": "Anterior",
-    "next_chapter": "Próximo Capítulo",
-    "next": "Próximo",
-    "open_index": "Clique para abrir índice de livros e capítulos",
     "copy": "Copiar",
     "copied": "Copiado!",
+    "copy_error": "Não foi possível copiar. Tente novamente.",
     "bookmark": "Marcar",
     "unbookmark": "Desmarcar",
     "select_all": "Selecionar tudo",
@@ -137,8 +132,6 @@
     "click_flip_prev": "Clique para voltar a página",
     "click_flip_prev_book": "Clique para o livro anterior",
     "click_flip_start": "Início da Bíblia",
-    "almeida_version": "Almeida Revista e Atualizada",
-    "book_not_found": "Livro não encontrado.",
     "share": "Compartilhar"
   },
   "bookmarks": {
@@ -161,13 +154,8 @@
     "remove_hymn": "Remover hino dos favoritos"
   },
   "header": {
-    "title": "Bíblia Sagrada",
-    "subtitle": "Tradução Almeida • 66 Livros",
     "home": "Início",
-    "reading": "Leitura",
-    "bookmarks": "Marcadores",
-    "index": "Índice",
-    "index_title": "Índice da Bíblia"
+    "index": "Índice"
   },
   "languages": {
     "button": "Idiomas",

@@ -54,4 +54,24 @@ describe('Bible page background', () => {
     expect(container.querySelector('[data-page-scrim]')).toBeTruthy()
     expect((container.firstElementChild as HTMLElement).className).toContain('bg-bg')
   })
+
+  it('styles the bookmarks scrollbar from the theme token instead of fixed rgba colors', async () => {
+    const { container } = render(<BiblePage isActive locale="pt-BR" />)
+    await settle()
+
+    const bookmarks = Array.from(container.querySelectorAll('button')).find((b) =>
+      (b.textContent || '').includes('Marcadores')
+    )
+    expect(bookmarks).toBeTruthy()
+    await act(async () => {
+      fireEvent.click(bookmarks!)
+    })
+    await settle()
+
+    const style = container.querySelector('style')
+    expect(style).toBeTruthy()
+    expect(style!.textContent).toContain('rgb(var(--text-muted) / 0.5)')
+    expect(style!.textContent).not.toContain('rgba(100, 100, 100')
+    expect(style!.textContent).not.toContain('rgba(150, 150, 150')
+  })
 })

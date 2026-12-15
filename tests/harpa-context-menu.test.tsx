@@ -6,7 +6,13 @@ import { HarpaBook } from '../src/components/HarpaBook'
 
 // No vitest globals in this project, so RTL auto-cleanup is off: unmount
 // between tests or portaled context menus leak into the next case.
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  // jsdom creates a selection range whenever an element receives focus (the
+  // context menu focuses its first item on open), which would otherwise leak
+  // into the next case and look like a native text selection.
+  window.getSelection()?.removeAllRanges()
+})
 
 function renderHarpa() {
   const onToggleFavorite = vi.fn()
@@ -107,6 +113,10 @@ describe('Harpa hymn right-click context menu', () => {
     const { container } = renderHarpa()
     await settle()
     const menu = await openMenuOnStanza(container)
+    // The menu focused its first item on open, which jsdom reports as a
+    // selection range; clear it so the assertion below measures only the
+    // select-all action itself.
+    window.getSelection()?.removeAllRanges()
     await act(async () => {
       fireEvent.click(within(menu).getByText('Selecionar tudo'))
     })

@@ -19,9 +19,10 @@ export const DEFAULT_SEARCH_LIMIT = 10
 export const MAX_SEARCH_LIMIT = 50
 
 export function clampSearchLimit(value: unknown): number {
-  const num = typeof value === 'number' ? value : Number(value)
-  if (!Number.isFinite(num) || num <= 0) return DEFAULT_SEARCH_LIMIT
-  return Math.min(MAX_SEARCH_LIMIT, Math.floor(num))
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    return DEFAULT_SEARCH_LIMIT
+  }
+  return Math.min(MAX_SEARCH_LIMIT, Math.floor(value))
 }
 
 export function normalizeSearchText(text: string): string {
@@ -352,6 +353,7 @@ export function searchReference(
 ): VerseSearchHit[] {
   const book = reference.book
   if (!book) return []
+  const effectiveLimit = clampSearchLimit(limit)
   const hits: VerseSearchHit[] = []
 
   if (reference.chapter && reference.verse) {
@@ -377,7 +379,7 @@ export function searchReference(
 
   if (reference.chapter) {
     const chapterVerses = getChapterFromBooks(books, book.id, reference.chapter)
-    for (const verse of chapterVerses.slice(0, Math.min(limit, 10))) {
+    for (const verse of chapterVerses.slice(0, Math.min(effectiveLimit, 10))) {
       hits.push({
         verse,
         score: 800 - verse.verse,
@@ -389,7 +391,7 @@ export function searchReference(
   }
 
   const firstChapter = getChapterFromBooks(books, book.id, 1)
-  for (const verse of firstChapter.slice(0, Math.min(limit, 5))) {
+  for (const verse of firstChapter.slice(0, Math.min(effectiveLimit, 5))) {
     hits.push({
       verse,
       score: 700 - verse.verse,

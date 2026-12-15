@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { TEXT_ZOOM_DEFAULT, clampTextZoom } from '../../services/fit-scale'
 
 export interface PaperBox {
   width: number
@@ -26,6 +27,10 @@ export const PAGE_VERTICAL_PADDING_PX = 56 // top padding + running header + bot
 
 const SAMPLE_TEXT = 'aos e que não do por uma como para os seus sobre '
 
+function safeZoom(zoomScale: number): number {
+  return Number.isFinite(zoomScale) ? zoomScale : TEXT_ZOOM_DEFAULT
+}
+
 /**
  * Characters that fit one page (half of the physical sheet), computed from the
  * measured paper box so text fills down to the bottom margin with an elegant
@@ -35,16 +40,17 @@ export function computeBookPageCapacity(
   paper: PaperBox,
   windowWidth: number,
   charWidthPx: number,
-  zoomScale = 0.95
+  zoomScale = TEXT_ZOOM_DEFAULT
 ): number {
+  const zoom = safeZoom(zoomScale)
   const isWide = windowWidth >= TWO_COLUMNS_MIN_VIEWPORT_PX
   const pageWidth = paper.width / 2
   const pagePaddingX = isWide ? PAGE_PADDING_X_WIDE_PX : PAGE_PADDING_X_PX
   const contentWidth = Math.max(100, pageWidth - pagePaddingX)
-  const effectiveCharWidth = Math.max(1, charWidthPx * zoomScale)
+  const effectiveCharWidth = Math.max(1, charWidthPx * zoom)
   const charsPerLine = Math.floor(contentWidth / effectiveCharWidth)
 
-  const baseFont = (isWide ? BASE_FONT_WIDE_PX : BASE_FONT_NARROW_PX) * zoomScale
+  const baseFont = (isWide ? BASE_FONT_WIDE_PX : BASE_FONT_NARROW_PX) * zoom
   const lineHeight = baseFont * LINE_HEIGHT_RATIO
   const usableHeight = Math.max(80, paper.height - PAGE_VERTICAL_PADDING_PX)
   const linesPerPage = Math.floor(usableHeight / lineHeight)
@@ -61,7 +67,7 @@ export function estimateCapacityFromWindow(
   windowWidth: number,
   windowHeight: number,
   charWidthPx: number,
-  zoomScale = 0.95
+  zoomScale = TEXT_ZOOM_DEFAULT
 ): number {
   const bookWidth = Math.min(BOOK_WIDTH_MAX_PX, Math.max(240, windowWidth - 32))
   const paper: PaperBox = {
@@ -77,8 +83,9 @@ export function estimateCapacityFromWindow(
 /**
  * Measures the average glyph width with the page font so the capacity follows
  * the real typography (font fallback included). Null when unmeasurable.
+ * Must only be called from effects/handlers, never during render.
  */
-function measureCharWidth(windowWidth: number): number | null {
+function measureCharWidth(wide: boolean): number | null {
   if (typeof document === 'undefined') return null
   const probe = document.createElement('span')
   probe.textContent = SAMPLE_TEXT.repeat(3)
@@ -90,7 +97,7 @@ function measureCharWidth(windowWidth: number): number | null {
     'white-space:nowrap',
     'pointer-events:none',
     'font-family:Georgia,"Times New Roman",serif',
-    `font-size:${windowWidth >= TWO_COLUMNS_MIN_VIEWPORT_PX ? BASE_FONT_WIDE_PX : BASE_FONT_NARROW_PX}px`
+    `font-size:${wide ? BASE_FONT_WIDE_PX : BASE_FONT_NARROW_PX}px`
   ].join(';')
   document.body.appendChild(probe)
   const width = probe.getBoundingClientRect().width
@@ -98,34 +105,85 @@ function measureCharWidth(windowWidth: number): number | null {
   return width > 0 ? width / probe.textContent!.length : null
 }
 
+function readWindowSize(): { width: number; height: number } {
+  return typeof window !== 'undefined'
+    ? { width: window.innerWidth, height: window.innerHeight }
+    : { width: 1024, height: 800 }
+}
+
 /**
  * Character budget for a single book page. Uses the measured sheet box when
  * the stage has already been laid out and falls back to a window estimate
- * before that (first paint, jsdom).
+ * before that (first paint, jsdom). `zoomScale` is clamped to the persisted
+ * reader range so pagination always agrees with the rendered font size.
+ *
+ * Measurements (window size, glyph width) live in state filled by effects:
+ * no DOM reads happen during render, resize work is coalesced to one
+ * requestAnimationFrame, and steady values do not trigger redundant updates.
  */
-export function useBookPageCapacity(paper?: PaperBox | null, zoomScale = 0.95): number {
-  const [size, setSize] = useState(() =>
-    typeof window !== 'undefined'
-      ? { width: window.innerWidth, height: window.innerHeight }
-      : { width: 1024, height: 800 }
-  )
+export function useBookPageCapacity(paper?: PaperBox | null, zoomScale = TEXT_ZOOM_DEFAULT): number {
+  const clampedZoom = clampTextZoom(zoomScale)
+  const paperWidth = paper && paper.width > 0 ? paper.width : 0
+  const paperHeight = paper && paper.height > 0 ? paper.height : 0
+
+  const [size, setSize] = useState(readWindowSize)
+  const isWide = size.width >= TWO_COLUMNS_MIN_VIEWPORT_PX
 
   useEffect(() => {
-    const handleResize = () =>
-      setSize({ width: window.innerWidth, height: window.innerHeight })
-    window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
+    let cancelled = false
+    let frame: number | null = null
+
+    const update = () => {
+      frame = null
+      if (cancelled) return
+      const next = readWindowSize()
+      setSize((prev) =>
+        prev.width === next.width && prev.height === next.height ? prev : next
+      )
+    }
+    const onResize = () => {
+      if (frame !== null) return
+      frame = requestAnimationFrame(update)
+    }
+
+    window.addEventListener('resize', onResize)
+    return () => {
+      cancelled = true
+      window.removeEventListener('resize', onResize)
+      if (frame !== null) cancelAnimationFrame(frame)
+    }
   }, [])
 
-  const charWidthPx = useMemo(
-    () => measureCharWidth(size.width) ?? FALLBACK_CHAR_WIDTH_PX,
-    [size.width]
-  )
+  const [charWidthPx, setCharWidthPx] = useState(FALLBACK_CHAR_WIDTH_PX)
+
+  useEffect(() => {
+    let cancelled = false
+    const measure = () => {
+      if (cancelled) return
+      const next = measureCharWidth(isWide) ?? FALLBACK_CHAR_WIDTH_PX
+      setCharWidthPx((prev) => (prev === next ? prev : next))
+    }
+    measure()
+
+    // A late webfont swap changes glyph widths; re-measure once it lands.
+    const fonts = (document as Document & { fonts?: FontFaceSet })?.fonts
+    if (fonts && typeof fonts.ready?.then === 'function') {
+      fonts.ready.then(measure).catch(() => {})
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [isWide])
 
   return useMemo(() => {
-    if (paper && paper.width > 0 && paper.height > 0) {
-      return computeBookPageCapacity(paper, size.width, charWidthPx, zoomScale)
+    if (paperWidth > 0 && paperHeight > 0) {
+      return computeBookPageCapacity(
+        { width: paperWidth, height: paperHeight },
+        size.width,
+        charWidthPx,
+        clampedZoom
+      )
     }
-    return estimateCapacityFromWindow(size.width, size.height, charWidthPx, zoomScale)
-  }, [paper, size, charWidthPx, zoomScale])
+    return estimateCapacityFromWindow(size.width, size.height, charWidthPx, clampedZoom)
+  }, [paperWidth, paperHeight, size.width, size.height, charWidthPx, clampedZoom])
 }

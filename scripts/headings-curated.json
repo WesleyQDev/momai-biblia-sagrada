@@ -1,0 +1,42 @@
+{
+  "1-1-1": {
+    "pt-BR": "A criação dos céus e da terra",
+    "en-US": "The Creation of the World",
+    "es": "La creación del cielo y de la tierra",
+    "fr": "La création du ciel et de la terre",
+    "de": "Die Schöpfung",
+    "it": "La creazione del mondo"
+  },
+  "40-2-1": {
+    "pt-BR": "A visita dos magos",
+    "en-US": "The Visit of the Wise Men",
+    "es": "La visita de los magos",
+    "fr": "La visite des mages",
+    "de": "Die Weisen aus dem Morgenland",
+    "it": "I magi d’Oriente"
+  },
+  "40-2-13": {
+    "pt-BR": "A fuga para o Egito",
+    "en-US": "The Flight to Egypt",
+    "es": "La huida a Egipto",
+    "fr": "La fuite en Égypte",
+    "de": "Die Flucht nach Ägypten",
+    "it": "La fuga in Egitto"
+  },
+  "40-2-16": {
+    "pt-BR": "A matança dos meninos de Belém",
+    "en-US": "Herod Kills the Children",
+    "es": "La matanza de los niños inocentes",
+    "fr": "Le massacre des innocents",
+    "de": "Der Kindermord in Bethlehem",
+    "it": "La strage degli innocenti"
+  },
+  "40-2-19": {
+    "pt-BR": "A volta do Egito",
+    "en-US": "The Return to Nazareth",
+    "es": "El regreso a Nazaret",
+    "fr": "Le retour à Nazareth",
+    "de": "Die Rückkehr nach Nazaret",
+    "it": "Il ritorno a Nazaret"
+  }
+}

@@ -1,6 +1,6 @@
 {
   "name": "Heilige Schrift",
-  "description": "Lesen, Andachtsstudium, erweiterte Suche und Automatisierungen für die Heilige Schrift (Almeida-Ausgabe) in MomAI. Verwenden, wenn der Benutzer nach einem Vers, einer Schriftstelle, einem Kapitel, einem Bibelbuch oder einer täglichen Andacht fragt.",
+  "description": "Lesen und Studieren der Heiligen Schrift in 6 Sprachen und der Christlichen Harfe mit ihren 640 Liedern, mit Suche nach Vers, Kapitel, Buch oder Lied, Vers des Tages und Lesezeichen.",
   "category": "lifestyle",
   "testaments": {
     "AT": "Altes Testament",
@@ -30,7 +30,7 @@
       "details_title_done_other": "Tagesziel erreicht ({count} Kapitel heute gelesen)",
       "details_title_progress_one": "Tagesziel: {completed} von {goal} Kapitel",
       "details_title_progress_other": "Tagesziel: {completed} von {goal} Kapiteln",
-      "details_overall": "{percent}% • {read}/1189 Kapitel in der Bibel gelesen",
+      "details_overall": "{percent}% • {read}/{total} Kapitel in der Bibel gelesen",
       "details_close_tooltip": "Klicken, um Details zu schließen",
       "prev_chapter_tooltip": "Vorheriges Kapitel",
       "next_chapter_tooltip": "Nächstes Kapitel",
@@ -60,6 +60,7 @@
     "title": "Heilige Schrift",
     "search_placeholder": "Z.B. Johannes 3:16, Lied 545, Liebe, Licht...",
     "search_title": "In Bibel und Harfe suchen",
+    "search_clear": "Suche löschen",
     "search_no_results": "Keine Verse gefunden für \"{query}\"",
     "search_reference": "Referenz",
     "search_excerpt": "Auszug",
@@ -70,7 +71,6 @@
     "search_filter_harpa": "Christliche Harfe",
     "search_section_verses": "Verse",
     "search_section_harpa": "Christliche Harfe",
-    "esc": "Esc",
     "new_testament": "Neues Testament",
     "old_testament": "Altes Testament",
     "bookmarks": "Lesezeichen",
@@ -83,6 +83,7 @@
     "subtitle": "640 Lieder • In deiner Sprache, Original auf Portugiesisch",
     "index_title": "Register der Christlichen Harfe",
     "search_placeholder": "Z. B. 545, Weil er lebt, Regen...",
+    "clear_search": "Suche löschen",
     "search_no_results": "Keine Lieder gefunden für \"{query}\"",
     "filter_all": "Alle Lieder",
     "filter_favorites": "Favoriten",
@@ -92,6 +93,7 @@
     "chorus": "Refrain",
     "copy": "Kopieren",
     "copied": "Kopiert!",
+    "copy_error": "Kopieren nicht möglich. Bitte erneut versuchen.",
     "bookmark": "Lesezeichen",
     "unbookmark": "Lesezeichen entfernen",
     "select_all": "Alles auswählen",
@@ -103,7 +105,6 @@
     "click_flip_end": "Ende der Christlichen Harfe",
     "click_flip_start": "Anfang der Christlichen Harfe",
     "share": "Teilen",
-    "translated_badge": "Übersetzt",
     "original_badge": "Portugiesisches Original"
   },
   "card": {
@@ -119,15 +120,9 @@
     "nt_count": "Neues Testament ({count})"
   },
   "reading": {
-    "book_3d": "3D-Buch",
-    "scroll": "Fortlaufend",
-    "prev_chapter": "Vorheriges Kapitel",
-    "prev": "Zurück",
-    "next_chapter": "Nächstes Kapitel",
-    "next": "Weiter",
-    "open_index": "Klicken, um Buch- und Kapitelverzeichnis zu öffnen",
     "copy": "Kopieren",
     "copied": "Kopiert!",
+    "copy_error": "Kopieren nicht möglich. Bitte erneut versuchen.",
     "bookmark": "Merken",
     "select_all": "Alles auswählen",
     "unbookmark": "Entfernen",
@@ -137,8 +132,6 @@
     "click_flip_prev": "Klicken, um eine Seite zurückzublättern",
     "click_flip_prev_book": "Klicken für vorheriges Buch",
     "click_flip_start": "Anfang der Bibel",
-    "almeida_version": "Almeida Revidiert & Aktualisiert",
-    "book_not_found": "Buch nicht gefunden.",
     "share": "Teilen"
   },
   "bookmarks": {
@@ -161,13 +154,8 @@
     "remove_hymn": "Lied aus Favoriten entfernen"
   },
   "header": {
-    "title": "Heilige Schrift",
-    "subtitle": "Almeida-Ausgabe • 66 Bücher",
     "home": "Start",
-    "reading": "Lesen",
-    "bookmarks": "Lesezeichen",
-    "index": "Index",
-    "index_title": "Bibelverzeichnis"
+    "index": "Index"
   },
   "languages": {
     "button": "Sprachen",

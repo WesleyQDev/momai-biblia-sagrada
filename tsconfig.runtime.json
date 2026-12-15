@@ -13,8 +13,5 @@
     "useDefineForClassFields": false,
     "resolveJsonModule": true
   },
-  "include": [
-    "runtime.ts",
-    "runtime-shim.d.ts"
-  ]
+  "include": ["runtime.ts", "runtime-shim.d.ts"]
 }

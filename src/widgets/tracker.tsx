@@ -1,76 +1,32 @@
-import React, { useEffect, useState, useMemo, useCallback, useRef, type JSX } from 'react'
-import { useBibleI18n, getCurrentLocale, getTranslation } from '../services/i18n'
+import React, { useEffect, useState, useMemo, useCallback, useRef, useId, type JSX } from 'react'
+import { useBibleI18n } from '../services/i18n'
 import { bibleStorage } from '../services/storage'
 import { bibleData } from '../services/bible-data'
 import { useBibleLanguage } from '../services/useBibleLanguage'
 import type { BibleDailyTracker } from '../types/reading'
 import type { BibleVerse } from '../types/bible'
+import {
+  ArrowPathIcon,
+  CheckIcon,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  FlameIcon,
+  SparklesIcon,
+  XMarkIcon
+} from './tracker/icons'
+import {
+  FOCUS_RING,
+  getOverallPercent,
+  getTrackerBookCounts,
+  openChapterInMomAI,
+  wt,
+  wtCount
+} from './tracker/helpers'
+import { TrackerConfirmModal, TrackerInfoDrawer } from './tracker/TrackerModals'
+import { BookSection } from './tracker/BookList'
 
-/** Localized string for the widget metadata (context menu / customizer). */
-function wt(key: string, fallback: string): string {
-  const translated = getTranslation(getCurrentLocale(), key)
-  return translated === key ? fallback : translated
-}
-
-function wtCount(key: string, count: number, fallback: string): string {
-  const translated = getTranslation(getCurrentLocale(), key, { count })
-  return translated === key ? fallback : translated
-}
-
-const FlameIcon = ({ className = 'w-3 h-3' }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
-  </svg>
-)
-
-const ChevronLeft = ({ className = 'w-3.5 h-3.5' }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="m15 18-6-6 6-6" />
-  </svg>
-)
-
-const ChevronRight = ({ className = 'w-3.5 h-3.5' }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="m9 18 6-6-6-6" />
-  </svg>
-)
-
-const ChevronDown = ({ className = 'w-3.5 h-3.5' }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="m6 9 6 6 6-6" />
-  </svg>
-)
-
-const CheckIcon = ({ className = 'w-3 h-3' }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <polyline points="20 6 9 17 4 12" />
-  </svg>
-)
-
-const XMarkIcon = ({ className = 'w-4 h-4' }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M18 6 6 18M6 6l12 12" />
-  </svg>
-)
-
-const SparklesIcon = ({ className = 'w-5 h-5' }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
-    <path d="M5 3v4" />
-    <path d="M19 17v4" />
-    <path d="M3 5h4" />
-    <path d="M17 19h4" />
-  </svg>
-)
-
-const ArrowPathIcon = ({ className = 'w-3.5 h-3.5' }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-    <path d="M3 3v5h5" />
-    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-    <path d="M16 16h5v5" />
-  </svg>
-)
+export { openChapterInMomAI }
 
 export interface TrackerWidgetConfig {
   dailyGoal?: number | string
@@ -86,46 +42,6 @@ export interface TrackerWidgetProps {
   onUpdateConfig?: (patch: Record<string, any>) => void
   autoOpenSettings?: boolean
   onSettingsClose?: () => void
-}
-
-export function openChapterInMomAI(bookId: number, chapter: number): void {
-  const book = bibleData.getBookById(bookId)
-  if (book) {
-    bibleStorage.setLastReading({
-      bookId,
-      bookName: book.name,
-      bookAbbrev: book.abbrev,
-      testament: book.testament,
-      chapter,
-      verse: 1,
-      updatedAt: Date.now()
-    })
-  }
-
-  try {
-    sessionStorage.setItem(
-      'momai_biblia_pending_nav',
-      JSON.stringify({ bookId, chapter, tab: 'reading' })
-    )
-  } catch {}
-
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent('momai_biblia_navigate', {
-        detail: { bookId, chapter, tab: 'reading' }
-      })
-    )
-    window.dispatchEvent(
-      new CustomEvent('momai_navigate', {
-        detail: { path: '/extensions/momai-biblia-sagrada', state: { bookId, chapter, tab: 'reading' } }
-      })
-    )
-    window.dispatchEvent(
-      new CustomEvent('momai_window_action', {
-        detail: { action: 'restore' }
-      })
-    )
-  }
 }
 
 export default function BibleTrackerWidget({
@@ -148,6 +64,7 @@ export default function BibleTrackerWidget({
   const textContainerRef = useRef<HTMLDivElement>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
   const bookButtonRef = useRef<HTMLButtonElement>(null)
+  const bookListId = useId()
 
   const effectiveGoal = useMemo(() => {
     if (config?.dailyGoal !== undefined && config?.dailyGoal !== null) {
@@ -285,16 +202,32 @@ export default function BibleTrackerWidget({
   const oldTestamentBooks = useMemo(() => bibleData.getOldTestamentBooks(), [datasetVersion])
   const newTestamentBooks = useMemo(() => bibleData.getNewTestamentBooks(), [datasetVersion])
 
-  const handleSelectBook = useCallback((bookId: number) => {
-    const updated: BibleDailyTracker = {
-      ...tracker,
-      currentBookId: bookId,
-      currentChapter: 1
-    }
-    bibleStorage.setDailyTracker(updated)
-    setTracker(updated)
+  // Book/chapter totals derived from the dataset, never hardcoded.
+  const bookCounts = useMemo(
+    () => getTrackerBookCounts(bibleData.getAllBooks()),
+    [datasetVersion]
+  )
+
+  const closeBookList = useCallback((restoreFocus: boolean) => {
     setIsBookListOpen(false)
-  }, [tracker])
+    if (restoreFocus) {
+      bookButtonRef.current?.focus()
+    }
+  }, [])
+
+  const handleSelectBook = useCallback(
+    (bookId: number) => {
+      const updated: BibleDailyTracker = {
+        ...tracker,
+        currentBookId: bookId,
+        currentChapter: 1
+      }
+      bibleStorage.setDailyTracker(updated)
+      setTracker(updated)
+      closeBookList(true)
+    },
+    [tracker, closeBookList]
+  )
 
   // Close modals/dropdowns when clicking outside or pressing Escape
   useEffect(() => {
@@ -310,6 +243,9 @@ export default function BibleTrackerWidget({
     }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (isBookListOpen) {
+          bookButtonRef.current?.focus()
+        }
         setIsBookListOpen(false)
         setShowConfirmModal(false)
         setShowResetConfirmModal(false)
@@ -327,7 +263,57 @@ export default function BibleTrackerWidget({
 
   const isGoalDone = tracker.completedToday >= effectiveGoal
   const showCelebration = isGoalDone && !readingExtra
-  const overallPercent = Math.min(100, Math.round((tracker.totalChaptersRead / 1189) * 1000) / 10)
+  const overallPercent = getOverallPercent(tracker.totalChaptersRead, bookCounts.totalChapters)
+
+  const infoTitle = isGoalDone
+    ? tracker.completedToday === 1
+      ? t('widget.tracker.details_title_done_one', { count: tracker.completedToday })
+      : t('widget.tracker.details_title_done_other', { count: tracker.completedToday })
+    : effectiveGoal === 1
+      ? t('widget.tracker.details_title_progress_one', {
+          completed: tracker.completedToday,
+          goal: effectiveGoal
+        })
+      : t('widget.tracker.details_title_progress_other', {
+          completed: tracker.completedToday,
+          goal: effectiveGoal
+        })
+
+  const overallText = t('widget.tracker.details_overall', {
+    percent: overallPercent,
+    read: tracker.totalChaptersRead,
+    total: bookCounts.totalChapters
+  })
+
+  const genesisLabel = `${getBookName(1, bibleData.getBookById(1)?.name ?? '')} 1`
+
+  const infoDrawer = showInfo ? (
+    <TrackerInfoDrawer
+      titleText={infoTitle}
+      overallText={overallText}
+      closeTooltip={t('widget.tracker.details_close_tooltip')}
+      resetLabel={t('widget.tracker.restart_reading_button')}
+      resetTooltip={t('widget.tracker.restart_reading_tooltip')}
+      onClose={() => setShowInfo(false)}
+      onReset={() => setShowResetConfirmModal(true)}
+    />
+  ) : null
+
+  const resetConfirmModal = showResetConfirmModal ? (
+    <TrackerConfirmModal
+      title={t('widget.tracker.restart_modal_title')}
+      description={t('widget.tracker.restart_modal_desc', { genesis: genesisLabel })}
+      confirmLabel={t('widget.tracker.restart_all_button')}
+      cancelLabel={t('widget.tracker.cancel_button')}
+      closeLabel={t('widget.tracker.close')}
+      icon={<ArrowPathIcon className="w-6 h-6 stroke-2" />}
+      confirmIcon={
+        <ArrowPathIcon className="w-3.5 h-3.5 transition-transform motion-reduce:transition-none duration-200 group-hover:rotate-180 motion-reduce:group-hover:rotate-0" />
+      }
+      onConfirm={handleResetAll}
+      onClose={() => setShowResetConfirmModal(false)}
+    />
+  ) : null
 
   // ==========================================
   // VIEW 1: CELEBRATION VIEW (WHEN GOAL IS MET)
@@ -352,7 +338,8 @@ export default function BibleTrackerWidget({
               <button
                 type="button"
                 onClick={() => setShowInfo((prev) => !prev)}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-card text-text border border-border hover:bg-card-hover transition-all cursor-pointer shadow-xs bible-tracker-goal"
+                aria-expanded={showInfo}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-card text-text border border-border hover:bg-card-hover transition-all motion-reduce:transition-none cursor-pointer shadow-xs bible-tracker-goal ${FOCUS_RING}`}
                 title={t('widget.tracker.goal_badge_tooltip_done', { count: tracker.completedToday })}
                 aria-label={t('widget.tracker.goal_completed_title')}
               >
@@ -362,43 +349,12 @@ export default function BibleTrackerWidget({
             </div>
           </div>
 
-          {showInfo && (
-            <div
-              className="p-2.5 rounded-xl bg-card border border-border shadow-xs animate-in fade-in duration-150 text-center space-y-2"
-            >
-              <div
-                onClick={() => setShowInfo(false)}
-                className="cursor-pointer space-y-0.5"
-                title={t('widget.tracker.details_close_tooltip')}
-              >
-                <p className="text-xs font-semibold text-text">
-                  {tracker.completedToday === 1
-                    ? t('widget.tracker.details_title_done_one', { count: tracker.completedToday })
-                    : t('widget.tracker.details_title_done_other', { count: tracker.completedToday })}
-                </p>
-                <p className="text-[11px] text-text-muted">
-                  {t('widget.tracker.details_overall', { percent: overallPercent, read: tracker.totalChaptersRead })}
-                </p>
-              </div>
-
-              <div className="pt-1.5 border-t border-border flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => setShowResetConfirmModal(true)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium text-text-muted hover:text-text hover:bg-input/60 border border-transparent hover:border-border transition-all cursor-pointer active:scale-95"
-                  title={t('widget.tracker.restart_reading_tooltip')}
-                >
-                  <ArrowPathIcon className="w-3 h-3" />
-                  <span>{t('widget.tracker.restart_reading_button')}</span>
-                </button>
-              </div>
-            </div>
-          )}
+          {infoDrawer}
         </div>
 
         {/* Centered Celebration Content */}
         <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-center text-center gap-2 sm:gap-3.5 px-2 my-auto bible-celebrate-content">
-          <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-2xl bg-card border border-border/80 flex items-center justify-center text-accent shadow-xs shrink-0 transition-transform duration-300 hover:scale-110 bible-celebrate-icon">
+          <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-2xl bg-card border border-border/80 flex items-center justify-center text-accent shadow-xs shrink-0 transition-transform motion-reduce:transition-none duration-300 hover:scale-110 motion-reduce:hover:scale-100 bible-celebrate-icon">
             <SparklesIcon className="w-4 h-4 sm:w-5 sm:h-5 text-accent" />
           </div>
 
@@ -417,14 +373,14 @@ export default function BibleTrackerWidget({
             <button
               type="button"
               onClick={() => setReadingExtra(true)}
-              className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-card hover:bg-card-hover border border-border font-semibold text-xs text-text transition-all active:scale-95 cursor-pointer shadow-xs bible-celebrate-btn"
+              className={`px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-card hover:bg-card-hover border border-border font-semibold text-xs text-text transition-all motion-reduce:transition-none active:scale-95 cursor-pointer shadow-xs bible-celebrate-btn ${FOCUS_RING}`}
             >
               {t('widget.tracker.read_extra_button')}
             </button>
             <button
               type="button"
               onClick={() => setShowResetConfirmModal(true)}
-              className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-input/60 hover:bg-input border border-border font-medium text-xs text-text-muted hover:text-text transition-all active:scale-95 cursor-pointer shadow-xs inline-flex items-center gap-1.5 bible-celebrate-btn"
+              className={`px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-input/60 hover:bg-input border border-border font-medium text-xs text-text-muted hover:text-text transition-all motion-reduce:transition-none active:scale-95 cursor-pointer shadow-xs inline-flex items-center gap-1.5 bible-celebrate-btn ${FOCUS_RING}`}
               title={t('widget.tracker.restart_reading_tooltip')}
             >
               <ArrowPathIcon className="w-3.5 h-3.5" />
@@ -433,55 +389,7 @@ export default function BibleTrackerWidget({
           </div>
         </div>
 
-        {/* Modal de Confirmação para Reiniciar a Leitura Bíblica (na tela de celebração) */}
-        {showResetConfirmModal && (
-          <div
-            className="absolute inset-0 z-50 bg-card p-4 flex flex-col items-center justify-center text-center text-text rounded-2xl animate-in fade-in duration-200 overflow-hidden"
-          >
-            <button
-              type="button"
-              onClick={() => setShowResetConfirmModal(false)}
-              className="absolute top-2.5 right-2.5 p-1 rounded-lg text-text-muted hover:text-text hover:bg-input/60 transition-all duration-150 hover:scale-110 active:scale-95 cursor-pointer z-10"
-              title={t('widget.tracker.close')}
-              aria-label={t('widget.tracker.close')}
-            >
-              <XMarkIcon className="w-4 h-4" />
-            </button>
-
-            <div className="w-full max-w-xs flex flex-col items-center gap-3.5 px-2 my-auto">
-              <div className="w-12 h-12 rounded-2xl bg-card border border-border flex items-center justify-center text-text shadow-xs transition-transform duration-300 hover:scale-110 shrink-0">
-                <ArrowPathIcon className="w-6 h-6 stroke-2" />
-              </div>
-
-              <div className="space-y-1">
-                <h4 className="text-base font-bold text-text tracking-tight">
-                  {t('widget.tracker.restart_modal_title')}
-                </h4>
-                <p className="text-xs text-text-muted leading-relaxed max-w-[240px]">
-                  {t('widget.tracker.restart_modal_desc', { genesis: `${getBookName(1, 'Gênesis')} 1` })}
-                </p>
-              </div>
-
-              <div className="w-full flex items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowResetConfirmModal(false)}
-                  className="flex-1 py-2 px-3 rounded-xl bg-input/60 hover:bg-input border border-border font-medium text-xs text-text-muted hover:text-text transition-all duration-200 hover:scale-[1.02] active:scale-95 cursor-pointer text-center shadow-xs"
-                >
-                  {t('widget.tracker.cancel_button')}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleResetAll}
-                  className="group flex-1 py-2 px-3 rounded-xl bg-card hover:bg-card-hover border border-border font-bold text-xs text-text transition-all duration-200 hover:scale-[1.02] active:scale-95 shadow-xs cursor-pointer text-center flex items-center justify-center gap-1.5"
-                >
-                  <ArrowPathIcon className="w-3.5 h-3.5 transition-transform duration-200 group-hover:rotate-180" />
-                  <span>{t('widget.tracker.restart_all_button')}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {resetConfirmModal}
       </div>
     )
   }
@@ -500,7 +408,7 @@ export default function BibleTrackerWidget({
               type="button"
               onClick={handlePrevChapter}
               disabled={!canPrev}
-              className="p-1 rounded-lg text-text-muted hover:text-text hover:bg-card-hover border border-transparent hover:border-border disabled:opacity-20 disabled:pointer-events-none transition-all cursor-pointer shrink-0"
+              className={`p-1 rounded-lg text-text-muted hover:text-text hover:bg-card-hover border border-transparent hover:border-border disabled:opacity-20 disabled:pointer-events-none transition-all motion-reduce:transition-none cursor-pointer shrink-0 ${FOCUS_RING}`}
               title={t('widget.tracker.prev_chapter_tooltip')}
               aria-label={t('widget.tracker.prev_chapter_tooltip')}
             >
@@ -514,20 +422,21 @@ export default function BibleTrackerWidget({
                 setIsBookListOpen((prev) => !prev)
                 setShowInfo(false)
               }}
-              className="flex items-center gap-1 px-1 py-0.5 rounded-lg text-xs font-bold text-text hover:bg-card-hover border border-transparent hover:border-border transition-all cursor-pointer truncate max-w-full"
+              className={`flex items-center gap-1 px-1 py-0.5 rounded-lg text-xs font-bold text-text hover:bg-card-hover border border-transparent hover:border-border transition-all motion-reduce:transition-none cursor-pointer truncate max-w-full ${FOCUS_RING}`}
               title={t('widget.tracker.select_book_tooltip')}
               aria-expanded={isBookListOpen}
-              aria-haspopup="listbox"
+              aria-haspopup="dialog"
+              aria-controls={bookListId}
             >
               <span className="truncate">{currentBookLocalizedName} {tracker.currentChapter}</span>
-              <ChevronDown className={`w-3 h-3 text-text-muted shrink-0 transition-transform duration-200 ${isBookListOpen ? 'rotate-180' : ''}`} />
+              <ChevronDown className={`w-3 h-3 text-text-muted shrink-0 transition-transform motion-reduce:transition-none duration-200 ${isBookListOpen ? 'rotate-180' : ''}`} />
             </button>
 
             <button
               type="button"
               onClick={handleNextChapter}
               disabled={!canNext}
-              className="p-1 rounded-lg text-text-muted hover:text-text hover:bg-card-hover border border-transparent hover:border-border disabled:opacity-20 disabled:pointer-events-none transition-all cursor-pointer shrink-0"
+              className={`p-1 rounded-lg text-text-muted hover:text-text hover:bg-card-hover border border-transparent hover:border-border disabled:opacity-20 disabled:pointer-events-none transition-all motion-reduce:transition-none cursor-pointer shrink-0 ${FOCUS_RING}`}
               title={t('widget.tracker.next_chapter_tooltip')}
               aria-label={t('widget.tracker.next_chapter_tooltip')}
             >
@@ -540,7 +449,7 @@ export default function BibleTrackerWidget({
             <button
               type="button"
               onClick={() => setShowConfirmModal(true)}
-              className="bible-tracker-header-mark hidden items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-card hover:bg-card-hover border border-border text-text transition-all cursor-pointer shadow-xs shrink-0 active:scale-95"
+              className={`bible-tracker-header-mark hidden items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-card hover:bg-card-hover border border-border text-text transition-all motion-reduce:transition-none cursor-pointer shadow-xs shrink-0 active:scale-95 ${FOCUS_RING}`}
               title={t('widget.tracker.mark_as_read')}
             >
               <CheckIcon className="w-3 h-3 text-accent shrink-0" />
@@ -561,7 +470,8 @@ export default function BibleTrackerWidget({
               <button
                 type="button"
                 onClick={() => setShowInfo((prev) => !prev)}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-card text-text border border-border hover:bg-card-hover transition-all cursor-pointer shadow-xs bible-tracker-goal"
+                aria-expanded={showInfo}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-card text-text border border-border hover:bg-card-hover transition-all motion-reduce:transition-none cursor-pointer shadow-xs bible-tracker-goal ${FOCUS_RING}`}
                 title={t('widget.tracker.goal_badge_tooltip_done', { count: tracker.completedToday })}
                 aria-label={t('widget.tracker.goal_completed_title')}
               >
@@ -572,7 +482,8 @@ export default function BibleTrackerWidget({
               <button
                 type="button"
                 onClick={() => setShowInfo((prev) => !prev)}
-                className="px-2 py-0.5 rounded-full text-xs font-semibold bg-card hover:bg-card-hover border border-border text-text transition-all cursor-pointer shadow-xs bible-tracker-goal"
+                aria-expanded={showInfo}
+                className={`px-2 py-0.5 rounded-full text-xs font-semibold bg-card hover:bg-card-hover border border-border text-text transition-all motion-reduce:transition-none cursor-pointer shadow-xs bible-tracker-goal ${FOCUS_RING}`}
                 title={t('widget.tracker.goal_badge_tooltip_progress')}
                 aria-label={t('widget.tracker.goal_badge_progress', { completed: tracker.completedToday, goal: effectiveGoal })}
               >
@@ -587,43 +498,7 @@ export default function BibleTrackerWidget({
           </div>
         </div>
 
-        {/* Collapsible Info Drawer */}
-        {showInfo && (
-          <div
-            className="p-2.5 rounded-xl bg-card border border-border shadow-xs animate-in fade-in duration-150 text-center space-y-2"
-          >
-            <div
-              onClick={() => setShowInfo(false)}
-              className="cursor-pointer space-y-0.5"
-              title={t('widget.tracker.details_close_tooltip')}
-            >
-              <p className="text-xs font-semibold text-text">
-                {isGoalDone
-                  ? (tracker.completedToday === 1
-                      ? t('widget.tracker.details_title_done_one', { count: tracker.completedToday })
-                      : t('widget.tracker.details_title_done_other', { count: tracker.completedToday }))
-                  : (effectiveGoal === 1
-                      ? t('widget.tracker.details_title_progress_one', { completed: tracker.completedToday, goal: effectiveGoal })
-                      : t('widget.tracker.details_title_progress_other', { completed: tracker.completedToday, goal: effectiveGoal }))}
-              </p>
-              <p className="text-[11px] text-text-muted">
-                {t('widget.tracker.details_overall', { percent: overallPercent, read: tracker.totalChaptersRead })}
-              </p>
-            </div>
-
-            <div className="pt-1.5 border-t border-border flex justify-center">
-              <button
-                type="button"
-                onClick={() => setShowResetConfirmModal(true)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium text-text-muted hover:text-text hover:bg-input/60 border border-transparent hover:border-border transition-all cursor-pointer active:scale-95"
-                title={t('widget.tracker.restart_reading_tooltip')}
-              >
-                <ArrowPathIcon className="w-3 h-3" />
-                <span>{t('widget.tracker.restart_reading_button')}</span>
-              </button>
-            </div>
-          </div>
-        )}
+        {infoDrawer}
       </div>
 
       {/* Main Verses Reading Area */}
@@ -652,125 +527,44 @@ export default function BibleTrackerWidget({
         <button
           type="button"
           onClick={() => setShowConfirmModal(true)}
-          className="w-full max-w-sm py-1.5 px-3 rounded-xl bg-card hover:bg-card-hover border border-border font-medium text-xs text-text transition-all active:scale-95 cursor-pointer shadow-xs text-center bible-tracker-mark-btn"
+          className={`w-full max-w-sm py-1.5 px-3 rounded-xl bg-card hover:bg-card-hover border border-border font-medium text-xs text-text transition-all motion-reduce:transition-none active:scale-95 cursor-pointer shadow-xs text-center bible-tracker-mark-btn ${FOCUS_RING}`}
         >
           {t('widget.tracker.mark_as_read')}
         </button>
       </div>
 
-      {/* Modal / Tela de Confirmação da Leitura (Centralizado, coeso e compacto) */}
       {showConfirmModal && (
-        <div
-          className="absolute inset-0 z-50 bg-card p-4 flex flex-col items-center justify-center text-center text-text rounded-2xl animate-in fade-in duration-200 overflow-hidden"
-        >
-          {/* Botão fechar no topo direito */}
-          <button
-            type="button"
-            onClick={() => setShowConfirmModal(false)}
-            className="absolute top-2.5 right-2.5 p-1 rounded-lg text-text-muted hover:text-text hover:bg-input/60 transition-all duration-150 hover:scale-110 active:scale-95 cursor-pointer z-10"
-            title={t('widget.tracker.close')}
-            aria-label={t('widget.tracker.close')}
-          >
-            <XMarkIcon className="w-4 h-4" />
-          </button>
-
-          {/* Conteúdo Central Unificado: Ícone + Textos + Ações Próximas */}
-          <div className="w-full max-w-xs flex flex-col items-center gap-3.5 px-2 my-auto">
-            {/* Ícone */}
-            <div className="w-12 h-12 rounded-2xl bg-card border border-border flex items-center justify-center text-text shadow-xs transition-transform duration-300 hover:scale-110 shrink-0">
-              <CheckIcon className="w-6 h-6 stroke-2" />
-            </div>
-
-            {/* Título e Texto */}
-            <div className="space-y-1">
-              <h4 className="text-base font-bold text-text tracking-tight">
-                {t('widget.tracker.confirm_title')}
-              </h4>
-              <p className="text-xs text-text-muted leading-relaxed max-w-[240px]">
-                {t('widget.tracker.confirm_desc', { book: currentBookLocalizedName, chapter: tracker.currentChapter })}
-              </p>
-            </div>
-
-            {/* Botões de Ação Próximos ao Texto */}
-            <div className="w-full flex items-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setShowConfirmModal(false)}
-                className="flex-1 py-2 px-3 rounded-xl bg-input/60 hover:bg-input border border-border font-medium text-xs text-text-muted hover:text-text transition-all duration-200 hover:scale-[1.02] active:scale-95 cursor-pointer text-center shadow-xs"
-              >
-                {t('widget.tracker.cancel_button')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowConfirmModal(false)
-                  handleAdvance()
-                }}
-                className="group flex-1 py-2 px-3 rounded-xl bg-card hover:bg-card-hover border border-border font-bold text-xs text-text transition-all duration-200 hover:scale-[1.02] active:scale-95 shadow-xs cursor-pointer text-center flex items-center justify-center gap-1.5"
-              >
-                <CheckIcon className="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-125 group-hover:rotate-6" />
-                <span>{t('widget.tracker.confirm_button')}</span>
-              </button>
-            </div>
-          </div>
-        </div>
+        <TrackerConfirmModal
+          title={t('widget.tracker.confirm_title')}
+          description={t('widget.tracker.confirm_desc', {
+            book: currentBookLocalizedName,
+            chapter: tracker.currentChapter
+          })}
+          confirmLabel={t('widget.tracker.confirm_button')}
+          cancelLabel={t('widget.tracker.cancel_button')}
+          closeLabel={t('widget.tracker.close')}
+          icon={<CheckIcon className="w-6 h-6 stroke-2" />}
+          confirmIcon={
+            <CheckIcon className="w-3.5 h-3.5 transition-transform motion-reduce:transition-none duration-200 group-hover:scale-125 group-hover:rotate-6 motion-reduce:group-hover:scale-100 motion-reduce:group-hover:rotate-0" />
+          }
+          onConfirm={() => {
+            setShowConfirmModal(false)
+            handleAdvance()
+          }}
+          onClose={() => setShowConfirmModal(false)}
+        />
       )}
 
-      {/* Modal de Confirmação para Reiniciar a Leitura Bíblica (no modo leitura) */}
-      {showResetConfirmModal && (
-        <div
-          className="absolute inset-0 z-50 bg-card p-4 flex flex-col items-center justify-center text-center text-text rounded-2xl animate-in fade-in duration-200 overflow-hidden"
-        >
-          <button
-            type="button"
-            onClick={() => setShowResetConfirmModal(false)}
-            className="absolute top-2.5 right-2.5 p-1 rounded-lg text-text-muted hover:text-text hover:bg-input/60 transition-all duration-150 hover:scale-110 active:scale-95 cursor-pointer z-10"
-            title={t('widget.tracker.close')}
-            aria-label={t('widget.tracker.close')}
-          >
-            <XMarkIcon className="w-4 h-4" />
-          </button>
-
-          <div className="w-full max-w-xs flex flex-col items-center gap-3.5 px-2 my-auto">
-            <div className="w-12 h-12 rounded-2xl bg-card border border-border flex items-center justify-center text-text shadow-xs transition-transform duration-300 hover:scale-110 shrink-0">
-              <ArrowPathIcon className="w-6 h-6 stroke-2" />
-            </div>
-
-            <div className="space-y-1">
-              <h4 className="text-base font-bold text-text tracking-tight">
-                {t('widget.tracker.restart_modal_title')}
-              </h4>
-              <p className="text-xs text-text-muted leading-relaxed max-w-[240px]">
-                {t('widget.tracker.restart_modal_desc', { genesis: `${getBookName(1, 'Gênesis')} 1` })}
-              </p>
-            </div>
-
-            <div className="w-full flex items-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setShowResetConfirmModal(false)}
-                className="flex-1 py-2 px-3 rounded-xl bg-input/60 hover:bg-input border border-border font-medium text-xs text-text-muted hover:text-text transition-all duration-200 hover:scale-[1.02] active:scale-95 cursor-pointer text-center shadow-xs"
-              >
-                {t('widget.tracker.cancel_button')}
-              </button>
-              <button
-                type="button"
-                onClick={handleResetAll}
-                className="group flex-1 py-2 px-3 rounded-xl bg-card hover:bg-card-hover border border-border font-bold text-xs text-text transition-all duration-200 hover:scale-[1.02] active:scale-95 shadow-xs cursor-pointer text-center flex items-center justify-center gap-1.5"
-              >
-                <ArrowPathIcon className="w-3.5 h-3.5 transition-transform duration-200 group-hover:rotate-180" />
-                <span>{t('widget.tracker.restart_all_button')}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {resetConfirmModal}
 
       {/* Dropdown / Modal de Seleção de Livros (Overlay total dentro do widget com scroll garantido) */}
       {isBookListOpen && (
         <div
           ref={dropdownRef}
-          className="absolute inset-0 z-40 bg-card p-2.5 flex flex-col rounded-2xl shadow-2xl animate-in fade-in duration-150 text-text overflow-hidden"
+          id={bookListId}
+          role="dialog"
+          aria-label={t('widget.tracker.select_book_title')}
+          className="absolute inset-0 z-40 bg-card p-2.5 flex flex-col rounded-2xl shadow-2xl animate-in fade-in duration-150 motion-reduce:animate-none text-text overflow-hidden"
         >
           {/* Header Fixo Completo (Título, Fechar e Tabs) */}
           <div className="shrink-0 bg-card z-20 pb-2 border-b border-border flex flex-col gap-1.5">
@@ -780,8 +574,8 @@ export default function BibleTrackerWidget({
               </span>
               <button
                 type="button"
-                onClick={() => setIsBookListOpen(false)}
-                className="p-1 rounded-lg text-text-muted hover:text-text hover:bg-card-hover transition-colors cursor-pointer"
+                onClick={() => closeBookList(true)}
+                className={`p-1 rounded-lg text-text-muted hover:text-text hover:bg-card-hover transition-colors motion-reduce:transition-none cursor-pointer ${FOCUS_RING}`}
                 title={t('widget.tracker.close')}
                 aria-label={t('widget.tracker.close')}
               >
@@ -793,36 +587,39 @@ export default function BibleTrackerWidget({
             <div className="flex items-center p-1 gap-1 border border-border bg-input/40 rounded-xl text-xs">
               <button
                 type="button"
+                aria-pressed={testamentTab === 'ALL'}
                 onClick={() => setTestamentTab('ALL')}
-                className={`flex-1 py-1 px-1 rounded-lg font-semibold text-[11px] transition-all cursor-pointer text-center truncate ${
+                className={`flex-1 py-1 px-1 rounded-lg font-semibold text-[11px] transition-all motion-reduce:transition-none cursor-pointer text-center truncate ${FOCUS_RING} ${
                   testamentTab === 'ALL'
                     ? 'bg-card text-text shadow-xs border border-border'
                     : 'text-text-muted hover:text-text'
                 }`}
               >
-                {t('home.search_filter_all')} (66)
+                {t('home.search_filter_all')} ({bookCounts.all})
               </button>
               <button
                 type="button"
+                aria-pressed={testamentTab === 'AT'}
                 onClick={() => setTestamentTab('AT')}
-                className={`flex-1 py-1 px-1 rounded-lg font-semibold text-[11px] transition-all cursor-pointer text-center truncate ${
+                className={`flex-1 py-1 px-1 rounded-lg font-semibold text-[11px] transition-all motion-reduce:transition-none cursor-pointer text-center truncate ${FOCUS_RING} ${
                   testamentTab === 'AT'
                     ? 'bg-card text-text shadow-xs border border-border'
                     : 'text-text-muted hover:text-text'
                 }`}
               >
-                {t('home.old_testament')} (39)
+                {t('home.old_testament')} ({bookCounts.at})
               </button>
               <button
                 type="button"
+                aria-pressed={testamentTab === 'NT'}
                 onClick={() => setTestamentTab('NT')}
-                className={`flex-1 py-1 px-1 rounded-lg font-semibold text-[11px] transition-all cursor-pointer text-center truncate ${
+                className={`flex-1 py-1 px-1 rounded-lg font-semibold text-[11px] transition-all motion-reduce:transition-none cursor-pointer text-center truncate ${FOCUS_RING} ${
                   testamentTab === 'NT'
                     ? 'bg-card text-text shadow-xs border border-border'
                     : 'text-text-muted hover:text-text'
                 }`}
               >
-                {t('home.new_testament')} (27)
+                {t('home.new_testament')} ({bookCounts.nt})
               </button>
             </div>
           </div>
@@ -840,27 +637,12 @@ export default function BibleTrackerWidget({
                     {t('home.old_testament')}
                   </div>
                 )}
-                <div className="grid grid-cols-2 gap-1.5">
-                  {oldTestamentBooks.map((book) => {
-                    const isSelected = book.id === tracker.currentBookId
-                    return (
-                      <button
-                        key={book.id}
-                        type="button"
-                        onClick={() => handleSelectBook(book.id)}
-                        className={`px-2 py-1.5 rounded-lg text-left text-xs transition-all cursor-pointer truncate flex items-center justify-between ${
-                          isSelected
-                            ? 'bg-input text-text font-bold border border-border shadow-xs'
-                            : 'hover:bg-card-hover text-text border border-transparent'
-                        }`}
-                        title={`${getBookName(book.id, book.name)} (${book.totalChapters} cap)`}
-                      >
-                        <span className="truncate">{getBookName(book.id, book.name)}</span>
-                        {isSelected && <CheckIcon className="w-3 h-3 text-text shrink-0 ml-1" />}
-                      </button>
-                    )
-                  })}
-                </div>
+                <BookSection
+                  books={oldTestamentBooks}
+                  currentBookId={tracker.currentBookId}
+                  getBookName={getBookName}
+                  onSelectBook={handleSelectBook}
+                />
               </div>
             )}
 
@@ -871,27 +653,12 @@ export default function BibleTrackerWidget({
                     {t('home.new_testament')}
                   </div>
                 )}
-                <div className="grid grid-cols-2 gap-1.5">
-                  {newTestamentBooks.map((book) => {
-                    const isSelected = book.id === tracker.currentBookId
-                    return (
-                      <button
-                        key={book.id}
-                        type="button"
-                        onClick={() => handleSelectBook(book.id)}
-                        className={`px-2 py-1.5 rounded-lg text-left text-xs transition-all cursor-pointer truncate flex items-center justify-between ${
-                          isSelected
-                            ? 'bg-input text-text font-bold border border-border shadow-xs'
-                            : 'hover:bg-card-hover text-text border border-transparent'
-                        }`}
-                        title={`${getBookName(book.id, book.name)} (${book.totalChapters} cap)`}
-                      >
-                        <span className="truncate">{getBookName(book.id, book.name)}</span>
-                        {isSelected && <CheckIcon className="w-3 h-3 text-text shrink-0 ml-1" />}
-                      </button>
-                    )
-                  })}
-                </div>
+                <BookSection
+                  books={newTestamentBooks}
+                  currentBookId={tracker.currentBookId}
+                  getBookName={getBookName}
+                  onSelectBook={handleSelectBook}
+                />
               </div>
             )}
           </div>
@@ -904,17 +671,17 @@ export default function BibleTrackerWidget({
 BibleTrackerWidget.contextMenu = () => [
   {
     id: 'open_reading',
-    label: wt('widget.tracker.context.open', 'Abrir no Aplicativo MomAI'),
+    label: wt('widget.tracker.context.open'),
     action: 'open_reading'
   },
   {
     id: 'advance_chapter',
-    label: wt('widget.tracker.context.advance', 'Marcar como Lido'),
+    label: wt('widget.tracker.context.advance'),
     action: 'advance_chapter'
   },
   {
     id: 'reset_all',
-    label: wt('widget.tracker.context.reset', 'Reiniciar Toda a Leitura Bíblica'),
+    label: wt('widget.tracker.context.reset'),
     action: 'reset_all'
   }
 ]
@@ -922,16 +689,16 @@ BibleTrackerWidget.contextMenu = () => [
 BibleTrackerWidget.customization = {
   isCustomized: (config?: Record<string, unknown>) =>
     Boolean(config && config.dailyGoal !== undefined && config.dailyGoal !== 3),
-  title: () => wt('widget.tracker.custom.title', 'Personalizar Leitura Bíblica'),
+  title: () => wt('widget.tracker.custom.title'),
   defaults: { dailyGoal: 3 },
   options: () => [
     {
       key: 'dailyGoal',
       kind: 'select',
-      label: wt('widget.tracker.custom.goal_label', 'Meta Diária de Capítulos'),
+      label: wt('widget.tracker.custom.goal_label'),
       options: [1, 2, 3, 4, 5].map((count) => ({
         value: String(count),
-        label: wtCount('widget.tracker.custom.goal_option', count, `${count} capítulos por dia`)
+        label: wtCount('widget.tracker.custom.goal_option', count)
       }))
     }
   ]

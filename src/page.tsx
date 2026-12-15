@@ -7,7 +7,7 @@ import { BibleDrawer } from './components/BibleDrawer'
 import { HarpaBook } from './components/HarpaBook'
 import { HarpaDrawer } from './components/HarpaDrawer'
 import { bibleStorage } from './services/storage'
-import { shareVerse, shareHymn } from './services/share-verse'
+import { shareVerse, shareHymn, copyVerse, copyHymn } from './services/share-verse'
 import { bibleData } from './services/bible-data'
 import { harpaData } from './services/harpa-data'
 import pageBackground from '../assets/backgrounds/page-bg.png'
@@ -18,11 +18,75 @@ import type { ReadingProgress } from './types/reading'
 import type { BibleVerse } from './types/bible'
 import type { HarpaHymn } from './types/harpa'
 
+type PageTab = 'home' | 'reading' | 'bookmarks' | 'harpa'
+
+interface CopyFeedback {
+  /** Locale key resolved through `t` at render time, so a locale switch retranslates a visible toast. */
+  messageKey: string
+  tone: 'success' | 'error'
+}
+
+const COPY_FEEDBACK_TIMEOUT_MS = 2500
+
+export interface EscapeNavigationContext {
+  activeTab: PageTab
+  isDrawerOpen: boolean
+  isHarpaDrawerOpen: boolean
+  hasOpenMenuOrDialog?: boolean
+}
+
+function escapeTargetBlocksHome(target: unknown): boolean {
+  if (!target || typeof target !== 'object') return false
+  const el = target as {
+    closest?: unknown
+    isContentEditable?: unknown
+    getAttribute?: unknown
+  }
+  if (el.isContentEditable === true) return true
+  if (typeof el.closest !== 'function') return false
+  const closest = (el.closest as (selector: string) => unknown).bind(el)
+  if (closest('input, textarea, select, dialog, [role="dialog"], [role="menu"]')) return true
+  const editable = closest('[contenteditable]') as { getAttribute?: unknown } | null
+  return Boolean(
+    editable &&
+      typeof editable.getAttribute === 'function' &&
+      (editable.getAttribute as (name: string) => string | null).call(
+        editable,
+        'contenteditable'
+      ) !== 'false'
+  )
+}
+
+function hasOpenMenuOrDialog(): boolean {
+  if (typeof document === 'undefined') return false
+  return Array.from(
+    document.querySelectorAll('dialog[open], [role="dialog"], [role="menu"]')
+  ).some((el) => el.getAttribute('aria-hidden') !== 'true')
+}
+
+/**
+ * The page-level Escape shortcut must never compete with overlays that own
+ * the key: drawers close themselves, menus/dialogs (including the ones
+ * rendered by book components into portals) close themselves, and text
+ * inputs keep Escape for clearing/blur. An event already handled upstream
+ * (`defaultPrevented`, e.g. a capture-phase drawer handler) also wins.
+ */
+export function shouldReturnHomeOnEscape(
+  event: { key: string; defaultPrevented?: boolean; target?: unknown },
+  context: EscapeNavigationContext
+): boolean {
+  if (event.key !== 'Escape' || event.defaultPrevented) return false
+  if (context.activeTab === 'home') return false
+  if (context.isDrawerOpen || context.isHarpaDrawerOpen) return false
+  if (context.hasOpenMenuOrDialog) return false
+  return !escapeTargetBlocksHome(event.target)
+}
+
 export const BiblePage: React.FC<{ isActive?: boolean; locale?: string }> = ({
   isActive = true,
   locale: propLocale
 }) => {
-  const isPageActive = useExtensionVisibility(isActive, 'momai-biblia-sagrada')
+  useExtensionVisibility(isActive, 'momai-biblia-sagrada')
   const { t, getBookName } = useBibleI18n(propLocale)
   // Re-renders reading state (book names, verses) on Bible language switches
   const { languageId } = useBibleLanguage()
@@ -52,6 +116,23 @@ export const BiblePage: React.FC<{ isActive?: boolean; locale?: string }> = ({
   const [hymnFavorites, setHymnFavorites] = useState<Set<number>>(
     () => new Set(bibleStorage.getHymnFavorites())
   )
+
+  // Accessible feedback for copy actions owned by this page (the book
+  // components only invoke the callbacks and stay feedback-agnostic).
+  const [copyFeedback, setCopyFeedback] = useState<CopyFeedback | null>(null)
+  const copyFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const copyAttemptRef = useRef(0)
+  const isMountedRef = useRef(true)
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+      if (copyFeedbackTimerRef.current) {
+        clearTimeout(copyFeedbackTimerRef.current)
+        copyFeedbackTimerRef.current = null
+      }
+    }
+  }, [])
 
   // Latest book/chapter for the hydration listener without re-subscribing
   const currentBookIdRef = useRef(currentBookId)
@@ -107,7 +188,10 @@ export const BiblePage: React.FC<{ isActive?: boolean; locale?: string }> = ({
             handleNavigateToPassage(nav.bookId, nav.chapter, nav.verse)
           }
         }
-      } catch {}
+      } catch {
+        // A malformed pending-navigation payload is simply ignored; the
+        // reader opens on the last reading position instead.
+      }
     }
 
     checkPending()
@@ -135,27 +219,48 @@ export const BiblePage: React.FC<{ isActive?: boolean; locale?: string }> = ({
     }
   }, [])
 
-  // Handle Escape key to return to home view from reading/harpa/bookmarks
+  // Handle Escape key to return to home view from reading/harpa/bookmarks.
+  // One stable subscription reads the latest tab/drawer state from refs, so
+  // re-renders never stack duplicate listeners, and overlays that already
+  // handled the key (preventDefault, open menu/dialog, text inputs) win.
+  const activeTabRef = useRef(activeTab)
+  const isDrawerOpenRef = useRef(isDrawerOpen)
+  const isHarpaDrawerOpenRef = useRef(isHarpaDrawerOpen)
+  useEffect(() => {
+    activeTabRef.current = activeTab
+    isDrawerOpenRef.current = isDrawerOpen
+    isHarpaDrawerOpenRef.current = isHarpaDrawerOpen
+  })
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (isDrawerOpen || isHarpaDrawerOpen) return
-        if (activeTab !== 'home') {
-          setActiveTab('home')
-          refreshLastReading()
-        }
-      }
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      const shouldGoHome = shouldReturnHomeOnEscape(e, {
+        activeTab: activeTabRef.current,
+        isDrawerOpen: isDrawerOpenRef.current,
+        isHarpaDrawerOpen: isHarpaDrawerOpenRef.current,
+        hasOpenMenuOrDialog: hasOpenMenuOrDialog()
+      })
+      if (!shouldGoHome) return
+      setActiveTab('home')
+      refreshLastReading()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [activeTab, isDrawerOpen, isHarpaDrawerOpen, refreshLastReading])
+  }, [refreshLastReading])
 
-  // Navigation handlers
-  const handleNavigateToPassage = (bookId: number, chapter: number, verse?: number) => {
+  // Navigation handlers: both entry points move to a passage and persist
+  // it as the last reading position; they differ only in whether the verse
+  // is highlighted and whether the reading tab is opened.
+  const goToPassage = (
+    bookId: number,
+    chapter: number,
+    verse: number | undefined,
+    options: { highlight: boolean; openReading: boolean }
+  ) => {
     setCurrentBookId(bookId)
     setCurrentChapter(chapter)
-    setHighlightVerse(verse)
-    setActiveTab('reading')
+    setHighlightVerse(options.highlight ? verse : undefined)
+    if (options.openReading) setActiveTab('reading')
     refreshBookmarksForChapter(bookId, chapter)
 
     const b = bibleData.getBookById(bookId)
@@ -173,26 +278,11 @@ export const BiblePage: React.FC<{ isActive?: boolean; locale?: string }> = ({
     }
   }
 
-  const handleNavigateChapter = (bookId: number, chapter: number, verse?: number) => {
-    setCurrentBookId(bookId)
-    setCurrentChapter(chapter)
-    setHighlightVerse(undefined)
-    refreshBookmarksForChapter(bookId, chapter)
+  const handleNavigateToPassage = (bookId: number, chapter: number, verse?: number) =>
+    goToPassage(bookId, chapter, verse, { highlight: true, openReading: true })
 
-    const b = bibleData.getBookById(bookId)
-    if (b) {
-      bibleStorage.setLastReading({
-        bookId,
-        bookName: b.name,
-        bookAbbrev: b.abbrev,
-        testament: b.testament,
-        chapter,
-        verse,
-        updatedAt: Date.now()
-      })
-      refreshLastReading()
-    }
-  }
+  const handleNavigateChapter = (bookId: number, chapter: number, verse?: number) =>
+    goToPassage(bookId, chapter, verse, { highlight: false, openReading: false })
 
   const handleToggleBookmark = (verse: BibleVerse) => {
     const isMarked = bookmarkedSet.has(verse.verse)
@@ -217,15 +307,55 @@ export const BiblePage: React.FC<{ isActive?: boolean; locale?: string }> = ({
     }
   }
 
+  const showCopyFeedback = (feedback: CopyFeedback) => {
+    if (copyFeedbackTimerRef.current) {
+      clearTimeout(copyFeedbackTimerRef.current)
+      copyFeedbackTimerRef.current = null
+    }
+    setCopyFeedback(feedback)
+    copyFeedbackTimerRef.current = setTimeout(() => {
+      copyFeedbackTimerRef.current = null
+      setCopyFeedback(null)
+    }, COPY_FEEDBACK_TIMEOUT_MS)
+  }
+
+  // Runs one clipboard attempt and reports its real outcome. A newer copy
+  // supersedes any in-flight attempt, and nothing updates state after the
+  // page unmounted (the mount effect above clears the pending timer).
+  const runCopy = async (
+    copy: () => Promise<boolean>,
+    successKey: string,
+    errorKey: string
+  ) => {
+    const attempt = ++copyAttemptRef.current
+    if (copyFeedbackTimerRef.current) {
+      clearTimeout(copyFeedbackTimerRef.current)
+      copyFeedbackTimerRef.current = null
+    }
+    let copied = false
+    try {
+      copied = await copy()
+    } catch {
+      copied = false
+    }
+    if (!isMountedRef.current || attempt !== copyAttemptRef.current) return
+    showCopyFeedback(
+      copied
+        ? { messageKey: successKey, tone: 'success' }
+        : { messageKey: errorKey, tone: 'error' }
+    )
+  }
+
   const handleShareVerse = (verse: BibleVerse) => {
-    shareVerse(verse, getBookName(verse.bookId, verse.bookName), translationShort)
+    void shareVerse(verse, getBookName(verse.bookId, verse.bookName), translationShort)
   }
 
   const handleCopyVerse = (verse: BibleVerse) => {
-    const textToCopy = `"${verse.text}" (${getBookName(verse.bookId, verse.bookName)} ${verse.chapter}:${verse.verse} - ${translationShort})`
-    try {
-      navigator.clipboard?.writeText(textToCopy)?.catch(() => {})
-    } catch {}
+    void runCopy(
+      () => copyVerse(verse, getBookName(verse.bookId, verse.bookName), translationShort),
+      'reading.copied',
+      'reading.copy_error'
+    )
   }
 
   const handleNavigateToHymn = (hymnNumber: number) => {
@@ -259,27 +389,18 @@ export const BiblePage: React.FC<{ isActive?: boolean; locale?: string }> = ({
   }
 
   const handleShareHymn = (hymn: HarpaHymn) => {
-    shareHymn(hymn, t('harpa.hymn_label'), t('harpa.chorus'))
+    void shareHymn(hymn, t('harpa.hymn_label'), t('harpa.chorus'))
   }
 
   const handleCopyHymn = (hymn: HarpaHymn) => {
-    const lines: string[] = [`${t('harpa.hymn_label')} ${hymn.number} - ${hymn.title}`]
-    hymn.stanzas.forEach((stanza, index) => {
-      lines.push('', `${index + 1}. ${stanza.join('\n')}`)
-    })
-    if (hymn.chorus) {
-      lines.push('', `${t('harpa.chorus')}: ${hymn.chorus.join('\n')}`)
-    }
-    try {
-      navigator.clipboard?.writeText(lines.join('\n'))?.catch(() => {})
-    } catch {}
+    void runCopy(
+      () => copyHymn(hymn, t('harpa.hymn_label'), t('harpa.chorus')),
+      'harpa.copied',
+      'harpa.copy_error'
+    )
   }
 
   const currentBook = bibleData.getBookById(currentBookId) || bibleData.getBookById(43)!
-  const currentVerses = bibleData.getChapterVerses(currentBookId, currentChapter)
-
-  const prevStep = bibleData.getPrevChapter(currentBookId, currentChapter)
-  const nextStep = bibleData.getNextChapter(currentBookId, currentChapter)
 
   return (
     <div className="relative h-full max-h-screen overflow-hidden bg-bg text-text flex flex-col font-sans">
@@ -325,7 +446,6 @@ export const BiblePage: React.FC<{ isActive?: boolean; locale?: string }> = ({
           <RealisticBook
             book={currentBook}
             chapter={currentChapter}
-            verses={currentVerses}
             highlightedVerse={highlightVerse}
             bookmarkedSet={bookmarkedSet}
             onToggleBookmark={handleToggleBookmark}
@@ -361,6 +481,10 @@ export const BiblePage: React.FC<{ isActive?: boolean; locale?: string }> = ({
       {activeTab === 'bookmarks' && (
         <div data-page-layer="" className="relative flex-1 min-h-0 overflow-y-auto custom-scrollbar">
           <style>{`
+            .custom-scrollbar {
+              scrollbar-width: thin;
+              scrollbar-color: rgb(var(--text-muted) / 0.5) transparent;
+            }
             .custom-scrollbar::-webkit-scrollbar {
               width: 8px;
             }
@@ -368,11 +492,11 @@ export const BiblePage: React.FC<{ isActive?: boolean; locale?: string }> = ({
               background: transparent;
             }
             .custom-scrollbar::-webkit-scrollbar-thumb {
-              background: rgba(100, 100, 100, 0.5);
+              background: rgb(var(--text-muted) / 0.5);
               border-radius: 4px;
             }
             .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-              background: rgba(150, 150, 150, 0.75);
+              background: rgb(var(--text-muted) / 0.75);
             }
           `}</style>
           <div className="max-w-4xl mx-auto p-4 sm:p-6">
@@ -399,6 +523,19 @@ export const BiblePage: React.FC<{ isActive?: boolean; locale?: string }> = ({
               onRemoveHymnFavorite={handleRemoveHymnFavorite}
             />
           </div>
+        </div>
+      )}
+
+      {/* Copy feedback: announced politely to assistive tech in the active
+          locale, for both successful and failed clipboard attempts. */}
+      {copyFeedback && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-copy-feedback={copyFeedback.tone}
+          className="absolute bottom-4 left-1/2 z-[60] -translate-x-1/2 pointer-events-none rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold text-text shadow-2xl"
+        >
+          {t(copyFeedback.messageKey)}
         </div>
       )}
 

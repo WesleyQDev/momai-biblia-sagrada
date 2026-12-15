@@ -5,20 +5,32 @@
   "description": "Experiência de leitura, estudo e automações da Bíblia Sagrada em 6 idiomas para MomAI",
   "author": "WesleyQDev",
   "license": "MIT",
-  "main": "runtime.ts",
+  "main": "dist/runtime.js",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
   "scripts": {
     "build": "node build.mjs",
     "watch": "node build.mjs --watch",
     "package": "node ../package-extension.mjs",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.runtime.json"
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.runtime.json",
+    "typecheck:tests": "tsc --noEmit -p tsconfig.test.json",
+    "typecheck:runtime-strict": "tsc --noEmit -p tsconfig.runtime.strict.json",
+    "lint": "biome lint vitest.config.ts build.mjs",
+    "format": "biome format --write package.json tsconfig.json tsconfig.runtime.json tsconfig.runtime.strict.json tsconfig.test.json vitest.config.ts biome.json",
+    "format:check": "biome format package.json tsconfig.json tsconfig.runtime.json tsconfig.runtime.strict.json tsconfig.test.json vitest.config.ts biome.json"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@vitest/coverage-v8": "^3.2.7",
     "esbuild": "^0.25.0",
     "jsdom": "^30.1.1",
     "typescript": "^5.8.0",

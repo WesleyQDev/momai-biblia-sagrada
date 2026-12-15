@@ -59,7 +59,7 @@ describe('HomeView Harpa Search Integration', () => {
     expect(badge).toBeDefined()
 
     // Click on the result
-    const resultItem = screen.getByText(/Porque Ele Vive/i).closest('div[class*="cursor-pointer"]')
+    const resultItem = screen.getByText(/Porque Ele Vive/i).closest('button[class*="cursor-pointer"]')
     expect(resultItem).not.toBeNull()
     fireEvent.click(resultItem!)
 

@@ -1,6 +1,6 @@
 {
   "name": "Sacra Bibbia",
-  "description": "Lettura, studio devozionale, ricerca avanzata e automazioni per la Sacra Bibbia (edizione Almeida) in MomAI. Da utilizzare quando l'utente richiede un versetto, un brano, un capitolo, un libro biblico o una riflessione quotidiana.",
+  "description": "Lettura e studio della Sacra Bibbia in 6 lingue e dell'Arpa Cristiana con i suoi 640 inni, con ricerca per versetto, capitolo, libro o inno, versetto del giorno e preferiti.",
   "category": "lifestyle",
   "testaments": {
     "AT": "Antico Testamento",
@@ -30,7 +30,7 @@
       "details_title_done_other": "Obiettivo giornaliero completato ({count} capitoli letti oggi)",
       "details_title_progress_one": "Obiettivo giornaliero: {completed} su {goal} capitolo",
       "details_title_progress_other": "Obiettivo giornaliero: {completed} su {goal} capitoli",
-      "details_overall": "{percent}% • {read}/1189 capitoli letti nella Bibbia",
+      "details_overall": "{percent}% • {read}/{total} capitoli letti nella Bibbia",
       "details_close_tooltip": "Fai clic per chiudere i dettagli",
       "prev_chapter_tooltip": "Capitolo precedente",
       "next_chapter_tooltip": "Capitolo successivo",
@@ -60,6 +60,7 @@
     "title": "Sacra Bibbia",
     "search_placeholder": "Es: Giovanni 3:16, Inno 545, amore, luce...",
     "search_title": "Cerca nella Bibbia e nell'Arpa",
+    "search_clear": "Cancella ricerca",
     "search_no_results": "Nessun versetto trovato per \"{query}\"",
     "search_reference": "Riferimento",
     "search_excerpt": "Estratto",
@@ -70,7 +71,6 @@
     "search_filter_harpa": "Arpa Cristiana",
     "search_section_verses": "Versetti",
     "search_section_harpa": "Arpa Cristiana",
-    "esc": "Esc",
     "new_testament": "Nuovo Testamento",
     "old_testament": "Antico Testamento",
     "bookmarks": "Segnalibri",
@@ -83,6 +83,7 @@
     "subtitle": "640 inni • Nella tua lingua, originale in portoghese",
     "index_title": "Indice dell'Arpa Cristiana",
     "search_placeholder": "Es: 545, Perché Egli Vive, piogge...",
+    "clear_search": "Cancella ricerca",
     "search_no_results": "Nessun inno trovato per \"{query}\"",
     "filter_all": "Tutti gli inni",
     "filter_favorites": "Preferiti",
@@ -92,6 +93,7 @@
     "chorus": "Coro",
     "copy": "Copia",
     "copied": "Copiato!",
+    "copy_error": "Impossibile copiare. Riprova.",
     "bookmark": "Segnalibro",
     "unbookmark": "Rimuovi segnalibro",
     "select_all": "Seleziona tutto",
@@ -103,7 +105,6 @@
     "click_flip_end": "Fine dell'Arpa Cristiana",
     "click_flip_start": "Inizio dell'Arpa Cristiana",
     "share": "Condividi",
-    "translated_badge": "Tradotto",
     "original_badge": "Originale portoghese"
   },
   "card": {
@@ -119,15 +120,9 @@
     "nt_count": "Nuovo Testamento ({count})"
   },
   "reading": {
-    "book_3d": "Libro 3D",
-    "scroll": "Continuo",
-    "prev_chapter": "Capitolo precedente",
-    "prev": "Precedente",
-    "next_chapter": "Prossimo Capitolo",
-    "next": "Avanti",
-    "open_index": "Clicca per aprire l'indice dei libri e capitoli",
     "copy": "Copia",
     "copied": "Copiato!",
+    "copy_error": "Impossibile copiare. Riprova.",
     "bookmark": "Segna",
     "select_all": "Seleziona tutto",
     "unbookmark": "Rimuovi segno",
@@ -137,8 +132,6 @@
     "click_flip_prev": "Clicca per tornare indietro",
     "click_flip_prev_book": "Clicca per il libro precedente",
     "click_flip_start": "Inizio della Bibbia",
-    "almeida_version": "Almeida Riveduta e Aggiornata",
-    "book_not_found": "Libro non trovato.",
     "share": "Condividi"
   },
   "bookmarks": {
@@ -161,13 +154,8 @@
     "remove_hymn": "Rimuovi inno dai preferiti"
   },
   "header": {
-    "title": "Sacra Bibbia",
-    "subtitle": "Edizione Almeida • 66 Libri",
     "home": "Home",
-    "reading": "Lettura",
-    "bookmarks": "Segnalibri",
-    "index": "Indice",
-    "index_title": "Indice della Bibbia"
+    "index": "Indice"
   },
   "languages": {
     "button": "Lingue",

@@ -34,6 +34,19 @@ describe('Bible Extension i18n System', () => {
     expect(normalizeLocale('it')).toBe('it')
     expect(normalizeLocale(null)).toBe('pt-BR')
     expect(normalizeLocale('unknown')).toBe('pt-BR')
+    expect(normalizeLocale('  en-US  ')).toBe('en-US')
+    expect(normalizeLocale('   ')).toBe('pt-BR')
+  })
+
+  it('deve ter mensagens de sucesso e de erro de cópia em todos os idiomas', () => {
+    allLocales.forEach((loc) => {
+      expect(getTranslation(loc, 'reading.copied')).toBeTruthy()
+      expect(getTranslation(loc, 'reading.copied')).not.toBe('reading.copied')
+      expect(getTranslation(loc, 'reading.copy_error')).toBeTruthy()
+      expect(getTranslation(loc, 'reading.copy_error')).not.toBe('reading.copy_error')
+      expect(getTranslation(loc, 'harpa.copy_error')).toBeTruthy()
+      expect(getTranslation(loc, 'harpa.copy_error')).not.toBe('harpa.copy_error')
+    })
   })
 
   it('deve traduzir chaves com e sem variáveis', () => {

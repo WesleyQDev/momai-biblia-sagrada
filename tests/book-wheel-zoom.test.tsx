@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, fireEvent } from '@testing-library/react'
+import { render, fireEvent, act } from '@testing-library/react'
 import { BookStage } from '../src/components/book/BookStage'
 import { bibleStorage } from '../src/services/storage'
 import { computeBookPageCapacity } from '../src/components/book/useBookPageCapacity'
@@ -128,7 +128,7 @@ describe('Book text zoom on mouse wheel scroll', () => {
     }
   })
 
-  it('scrolls text up and down when dragging vertically on the page container', () => {
+  it('scrolls text up and down when dragging vertically on the page container', async () => {
     let scrollContainerEl: HTMLDivElement | null = null
     const { container } = render(
       <BookStage
@@ -172,9 +172,14 @@ describe('Book text zoom on mouse wheel scroll', () => {
     fireEvent.mouseDown(scrollContainerEl, { clientX: 200, clientY: 300, button: 0 })
 
     // Simulate vertical drag upward (moving mouse up by 50px -> deltaY = -50 -> scrollTop increases by 50)
+    // Pointer moves are coalesced to one pass per animation frame, so the
+    // scroll lands on the next frame rather than synchronously.
     fireEvent.mouseMove(window, { clientX: 200, clientY: 250 })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 80))
+    })
 
-    expect(scrollContainerEl.scrollTop).toBe(50)
+    expect((scrollContainerEl as HTMLDivElement).scrollTop).toBe(50)
 
     // Simulate mouse up
     fireEvent.mouseUp(window)

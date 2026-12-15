@@ -11,14 +11,22 @@ afterEach(() => {
 })
 
 const mockVerse: BibleVerse = {
-  id: 1001001,
+  id: 'gn-1-1',
   bookId: 1,
   bookName: 'Gênesis',
   bookAbbrev: 'gn',
-  testament: 'VT',
+  testament: 'AT',
   chapter: 1,
   verse: 1,
   text: 'No princípio, criou Deus os céus e a terra.'
+}
+
+function navigateButton(container: HTMLElement): HTMLElement {
+  const btn = Array.from(container.querySelectorAll('button')).find((b) =>
+    (b.textContent || '').includes(mockVerse.text)
+  )
+  expect(btn, 'verse navigate button').toBeTruthy()
+  return btn!
 }
 
 describe('VerseCard text selection vs navigation', () => {
@@ -29,9 +37,9 @@ describe('VerseCard text selection vs navigation', () => {
       <VerseCard verse={mockVerse} onNavigate={onNavigate} onRefresh={onRefresh} />
     )
 
-    const card = container.firstElementChild as HTMLElement
-    fireEvent.mouseDown(card, { clientX: 100, clientY: 100 })
-    fireEvent.click(card, { clientX: 100, clientY: 100 })
+    const btn = navigateButton(container)
+    fireEvent.mouseDown(btn, { clientX: 100, clientY: 100 })
+    fireEvent.click(btn, { clientX: 100, clientY: 100 })
 
     expect(onNavigate).toHaveBeenCalledWith(mockVerse)
     expect(onRefresh).not.toHaveBeenCalled()
@@ -49,9 +57,9 @@ describe('VerseCard text selection vs navigation', () => {
       isCollapsed: false
     } as unknown as Selection)
 
-    const card = container.firstElementChild as HTMLElement
-    fireEvent.mouseDown(card, { clientX: 100, clientY: 100 })
-    fireEvent.click(card, { clientX: 100, clientY: 100 })
+    const btn = navigateButton(container)
+    fireEvent.mouseDown(btn, { clientX: 100, clientY: 100 })
+    fireEvent.click(btn, { clientX: 100, clientY: 100 })
 
     expect(onNavigate).not.toHaveBeenCalled()
   })
@@ -63,9 +71,9 @@ describe('VerseCard text selection vs navigation', () => {
       <VerseCard verse={mockVerse} onNavigate={onNavigate} onRefresh={onRefresh} />
     )
 
-    const card = container.firstElementChild as HTMLElement
-    fireEvent.mouseDown(card, { clientX: 100, clientY: 100 })
-    fireEvent.click(card, { clientX: 250, clientY: 100 })
+    const btn = navigateButton(container)
+    fireEvent.mouseDown(btn, { clientX: 100, clientY: 100 })
+    fireEvent.click(btn, { clientX: 250, clientY: 100 })
 
     expect(onNavigate).not.toHaveBeenCalled()
   })
@@ -93,8 +101,9 @@ describe('VerseCard text selection vs navigation', () => {
       <VerseCard verse={mockVerse} onNavigate={onNavigate} onRefresh={onRefresh} />
     )
 
+    // Navigate (verse text) + refresh + share: three sibling buttons.
     const buttons = container.querySelectorAll('button')
-    expect(buttons).toHaveLength(2)
+    expect(buttons).toHaveLength(3)
     const shareButton = container.querySelector(
       'button[aria-label="Compartilhar versículo"]'
     ) as HTMLButtonElement

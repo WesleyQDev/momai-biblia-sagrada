@@ -1,6 +1,6 @@
 {
   "name": "Sainte Bible",
-  "description": "Lecture, étude dévotionnelle, recherche avancée et automatisations de la Sainte Bible (édition Almeida) pour MomAI. À utiliser lorsque l'utilisateur demande un verset, un passage, un chapitre, un livre biblique ou une réflexion quotidienne.",
+  "description": "Lecture et étude de la Sainte Bible en 6 langues et de la Harpe Chrétienne avec ses 640 cantiques, avec recherche par verset, chapitre, livre ou cantique, verset du jour et favoris.",
   "category": "lifestyle",
   "testaments": {
     "AT": "Ancien Testament",
@@ -30,7 +30,7 @@
       "details_title_done_other": "Objectif quotidien atteint ({count} chapitres lus aujourd'hui)",
       "details_title_progress_one": "Objectif quotidien : {completed} sur {goal} chapitre",
       "details_title_progress_other": "Objectif quotidien : {completed} sur {goal} chapitres",
-      "details_overall": "{percent}% • {read}/1189 chapitres lus dans la Bible",
+      "details_overall": "{percent}% • {read}/{total} chapitres lus dans la Bible",
       "details_close_tooltip": "Cliquez pour fermer les détails",
       "prev_chapter_tooltip": "Chapitre précédent",
       "next_chapter_tooltip": "Chapitre suivant",
@@ -60,6 +60,7 @@
     "title": "Sainte Bible",
     "search_placeholder": "Ex : Jean 3:16, Cantique 545, amour, lumière...",
     "search_title": "Rechercher dans la Bible et la Harpe",
+    "search_clear": "Effacer la recherche",
     "search_no_results": "Aucun verset trouvé pour \"{query}\"",
     "search_reference": "Référence",
     "search_excerpt": "Extrait",
@@ -70,7 +71,6 @@
     "search_filter_harpa": "Harpe Chrétienne",
     "search_section_verses": "Versets",
     "search_section_harpa": "Harpe Chrétienne",
-    "esc": "Échap",
     "new_testament": "Nouveau Testament",
     "old_testament": "Ancien Testament",
     "bookmarks": "Signets",
@@ -83,6 +83,7 @@
     "subtitle": "640 cantiques • Dans votre langue, original en portugais",
     "index_title": "Index de la Harpe Chrétienne",
     "search_placeholder": "Ex : 545, Parce qu'il vit, pluies...",
+    "clear_search": "Effacer la recherche",
     "search_no_results": "Aucun cantique trouvé pour \"{query}\"",
     "filter_all": "Tous les cantiques",
     "filter_favorites": "Favoris",
@@ -92,6 +93,7 @@
     "chorus": "Refrain",
     "copy": "Copier",
     "copied": "Copié !",
+    "copy_error": "Copie impossible. Réessayez.",
     "bookmark": "Marqueur",
     "unbookmark": "Retirer le marqueur",
     "select_all": "Tout sélectionner",
@@ -103,7 +105,6 @@
     "click_flip_end": "Fin de la Harpe Chrétienne",
     "click_flip_start": "Début de la Harpe Chrétienne",
     "share": "Partager",
-    "translated_badge": "Traduit",
     "original_badge": "Original en portugais"
   },
   "card": {
@@ -119,15 +120,9 @@
     "nt_count": "Nouveau Testament ({count})"
   },
   "reading": {
-    "book_3d": "Livre 3D",
-    "scroll": "Continu",
-    "prev_chapter": "Chapitre précédent",
-    "prev": "Précédent",
-    "next_chapter": "Chapitre suivant",
-    "next": "Suivant",
-    "open_index": "Cliquer pour ouvrir l'index des livres et chapitres",
     "copy": "Copier",
     "copied": "Copié !",
+    "copy_error": "Copie impossible. Réessayez.",
     "bookmark": "Marquer",
     "select_all": "Tout sélectionner",
     "unbookmark": "Démarquer",
@@ -137,8 +132,6 @@
     "click_flip_prev": "Cliquer pour revenir en arrière",
     "click_flip_prev_book": "Cliquer pour le livre précédent",
     "click_flip_start": "Début de la Bible",
-    "almeida_version": "Almeida Revue et Corrigée",
-    "book_not_found": "Livre non trouvé.",
     "share": "Partager"
   },
   "bookmarks": {
@@ -161,13 +154,8 @@
     "remove_hymn": "Retirer le cantique des favoris"
   },
   "header": {
-    "title": "Sainte Bible",
-    "subtitle": "Édition Almeida • 66 Livres",
     "home": "Accueil",
-    "reading": "Lecture",
-    "bookmarks": "Signets",
-    "index": "Sommaire",
-    "index_title": "Index biblique"
+    "index": "Sommaire"
   },
   "languages": {
     "button": "Langues",

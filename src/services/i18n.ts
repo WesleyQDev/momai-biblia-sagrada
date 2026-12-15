@@ -25,8 +25,10 @@ const DEFAULT_LOCALE: SupportedLocale = 'pt-BR'
 
 export function normalizeLocale(val?: string | null): SupportedLocale {
   if (!val) return DEFAULT_LOCALE
-  if (val in dictionaries) return val as SupportedLocale
-  const lower = val.toLowerCase()
+  const trimmed = val.trim()
+  if (!trimmed) return DEFAULT_LOCALE
+  if (trimmed in dictionaries) return trimmed as SupportedLocale
+  const lower = trimmed.toLowerCase()
   if (lower.startsWith('en')) return 'en-US'
   if (lower.startsWith('pt')) return 'pt-BR'
   if (lower.startsWith('es')) return 'es'
@@ -48,7 +50,10 @@ export function getCurrentLocale(): SupportedLocale {
     try {
       const saved = localStorage.getItem('momai_locale')
       if (saved) return normalizeLocale(saved)
-    } catch {}
+    } catch {
+      // Storage can be unavailable (privacy mode, disabled cookies); the
+      // designed pt-BR default below still applies.
+    }
   }
   return DEFAULT_LOCALE
 }
@@ -65,11 +70,17 @@ export function applyHostLocale(rawLocale: unknown): SupportedLocale {
     if (isBibleLanguageId(next)) {
       if (next !== bibleData.getActiveLanguageId()) {
         bibleStorage.setBibleLanguageId(next)
-        void bibleData.loadBibleLanguage(next)
+        void bibleData.loadBibleLanguage(next).catch((err) => {
+          console.error('[biblia] Failed to load Bible language for host locale:', err)
+        })
       }
-      void loadHarpaLanguageDeferred(next).catch(() => {})
+      void loadHarpaLanguageDeferred(next).catch((err) => {
+        console.error('[harpa] Failed to load Harpa language for host locale:', err)
+      })
     }
-  } catch {}
+  } catch (err) {
+    console.error('[biblia] Failed to apply host locale:', err)
+  }
   return next
 }
 
@@ -158,7 +169,7 @@ export function useBibleI18n(propLocale?: string) {
     // change the interface locale, so no listener is registered here.
 
     return () => {
-      if (unsubscribeSdk) unsubscribeSdk()
+      if (typeof unsubscribeSdk === 'function') unsubscribeSdk()
       window.removeEventListener('momai:locale-changed', handleLocaleEvent)
       window.removeEventListener('storage', handleStorage)
     }

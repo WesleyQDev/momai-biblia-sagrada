@@ -324,6 +324,11 @@
         "verse": {
           "label": "Versículo",
           "type": "number"
+        },
+        "translation": {
+          "label": "Tradução",
+          "type": "string",
+          "description": "Id do idioma/tradução ativa (ex: pt-BR, en-US)"
         }
       }
     },
@@ -342,6 +347,11 @@
         "testament": {
           "label": "Testamento",
           "type": "string"
+        },
+        "translation": {
+          "label": "Tradução",
+          "type": "string",
+          "description": "Id do idioma/tradução ativa (ex: pt-BR, en-US)"
         }
       }
     },
@@ -360,6 +370,11 @@
         "book": {
           "label": "Livro",
           "type": "string"
+        },
+        "translation": {
+          "label": "Tradução",
+          "type": "string",
+          "description": "Id do idioma/tradução ativa (ex: pt-BR, en-US)"
         }
       }
     },
@@ -403,8 +418,8 @@
             "description": "Filtrar por Antigo Testamento (AT), Novo Testamento (NT) ou Ambos (ALL)"
           },
           "limit": {
-            "type": "number",
-            "description": "Limite máximo de resultados (1 a 50; padrão: 10)"
+            "type": "integer",
+            "description": "Limite máximo de resultados (inteiro de 1 a 50; padrão: 10)"
           }
         }
       }
@@ -426,11 +441,11 @@
             "description": "Nome ou abreviação do livro (ex: 'João', 'jo', 'Gênesis', 'gn', 'Salmos', 'sl')"
           },
           "chapter": {
-            "type": "number",
+            "type": "integer",
             "description": "Número do capítulo"
           },
           "verse": {
-            "type": "number",
+            "type": "integer",
             "description": "Número do versículo"
           }
         }
@@ -452,7 +467,7 @@
             "description": "Nome ou abreviação do livro (ex: 'Romanos', 'rm', 'Salmos', 'sl')"
           },
           "chapter": {
-            "type": "number",
+            "type": "integer",
             "description": "Número do capítulo"
           }
         }
@@ -517,16 +532,16 @@
             "description": "Nome do livro (ex: 'João', 'Salmos')"
           },
           "chapter": {
-            "type": "number",
+            "type": "integer",
             "description": "Número do capítulo"
           },
           "verse": {
-            "type": "number",
+            "type": "integer",
             "description": "Número do versículo"
           },
           "note": {
             "type": "string",
-            "description": "Anotação ou reflexão pessoal sobre o versículo (opcional)"
+            "description": "Anotação ou reflexão pessoal sobre o versículo (opcional, até 500 caracteres)"
           }
         }
       }
@@ -560,95 +575,16 @@
         ],
         "properties": {
           "bookId": {
-            "type": "number",
+            "type": "integer",
             "description": "Id do livro (1 a 66)"
           },
           "chapter": {
-            "type": "number",
+            "type": "integer",
             "description": "Número do capítulo"
           },
           "verse": {
-            "type": "number",
-            "description": "Número do versículo (opcional)"
-          }
-        }
-      }
-    },
-    {
-      "name": "import_bookmarks",
-      "label": "Importar Marcadores",
-      "description": "Importa uma lista de marcadores bíblicos para o armazenamento do usuário (uso da interface).",
-      "parameters": {
-        "type": "object",
-        "required": [
-          "bookmarks"
-        ],
-        "properties": {
-          "bookmarks": {
-            "type": "array",
-            "description": "Lista de marcadores",
-            "items": {
-              "type": "object"
-            }
-          }
-        }
-      }
-    },
-    {
-      "name": "report_daily_verse",
-      "label": "Registrar Versículo do Dia",
-      "description": "Informa que um versículo devocional foi apresentado na interface, disparando o evento de automação.",
-      "parameters": {
-        "type": "object",
-        "required": [
-          "reference",
-          "text"
-        ],
-        "properties": {
-          "reference": {
-            "type": "string",
-            "description": "Referência do versículo (ex: João 3:16)"
-          },
-          "text": {
-            "type": "string",
-            "description": "Texto do versículo"
-          },
-          "book": {
-            "type": "string",
-            "description": "Livro"
-          },
-          "chapter": {
-            "type": "number",
-            "description": "Capítulo"
-          },
-          "verse": {
-            "type": "number",
-            "description": "Versículo"
-          }
-        }
-      }
-    },
-    {
-      "name": "set_active_language",
-      "label": "Definir Idioma Ativo",
-      "description": "Informa qual tradução o leitor está usando, para que as respostas citem o mesmo texto da tela (uso da interface).",
-      "parameters": {
-        "type": "object",
-        "required": [
-          "languageId"
-        ],
-        "properties": {
-          "languageId": {
-            "type": "string",
-            "enum": [
-              "pt-BR",
-              "en-US",
-              "es",
-              "fr",
-              "de",
-              "it"
-            ],
-            "description": "Id do idioma/tradução ativa"
+            "type": "integer",
+            "description": "Número do versículo (opcional, dentro do capítulo)"
           }
         }
       }
@@ -687,10 +623,11 @@
     }
   ],
   "storage": {
-    "description": "Armazenamento local de marcadores, histórico de leitura e preferências da Bíblia Sagrada.",
+    "description": "Armazena marcadores bíblicos, progresso de leitura e idioma ativo no banco local da extensão (KV do worker) e mantém cache e preferências de leitura neste dispositivo.",
     "locations": [
-      "bookmarks.json",
-      "reading-progress.json"
+      "momai.storage: bookmarks (marcadores bíblicos)",
+      "momai.storage: reading-progress (último ponto de leitura)",
+      "momai.storage: active-language (idioma ativo do leitor)"
     ]
   },
   "theme": {

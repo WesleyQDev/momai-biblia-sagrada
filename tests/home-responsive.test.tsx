@@ -59,14 +59,14 @@ describe('Home screen fits the window without scrolling', () => {
 
   it('keeps the random verse and its reference readable at every height', () => {
     const { container } = renderHome()
-    const verse = Array.from(container.querySelectorAll('p')).find((p) =>
-      (p.textContent || '').startsWith('"')
+    const verse = Array.from(container.querySelectorAll('span')).find(
+      (p) => (p.textContent || '').startsWith('"') && (p.style.fontSize || '').includes('clamp(')
     ) as HTMLElement
     expect(verse).toBeTruthy()
     expect(verse.style.fontSize).toContain('clamp(')
 
-    const reference = Array.from(container.querySelectorAll('span')).find((s) =>
-      (s.textContent || '').includes(' : ')
+    const reference = Array.from(container.querySelectorAll('span')).find(
+      (s) => (s.textContent || '').includes(' : ') && (s.style.fontSize || '').includes('clamp(')
     ) as HTMLElement
     expect(reference).toBeTruthy()
     expect(reference.style.fontSize).toContain('clamp(')

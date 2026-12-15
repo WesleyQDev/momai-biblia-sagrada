@@ -1,3 +1,5 @@
+import { copyTextToClipboard } from './share-verse'
+
 /**
  * Copy helpers for a whole page: "select all" marks the page with the custom
  * highlight and the menu's copy action copies this exact page text, so the
@@ -8,13 +10,13 @@ export function getPageText(element: HTMLElement | null): string {
   return (element.textContent || '').replace(/\s+/g, ' ').trim()
 }
 
-export function copyPageText(element: HTMLElement | null): boolean {
+/**
+ * Copies the whole page text. Resolves to true only when the clipboard (or
+ * the textarea fallback) actually accepted the text, and to false when
+ * there is no text, the clipboard API is unavailable, or it rejects.
+ */
+export async function copyPageText(element: HTMLElement | null): Promise<boolean> {
   const text = getPageText(element)
   if (!text) return false
-  try {
-    navigator.clipboard?.writeText?.(text)?.catch(() => {})
-    return true
-  } catch {
-    return false
-  }
+  return copyTextToClipboard(text)
 }

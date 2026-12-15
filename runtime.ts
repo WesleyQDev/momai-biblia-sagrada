@@ -10,7 +10,139 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { ToolDefinition } from 'momai-sdk'
 import { createIpcBibliaStorage } from './storage-ipc.ts'
+
+export const tools: ToolDefinition[] = [
+  {
+    name: 'search_bible',
+    description:
+      'Pesquisa passagens, palavras-chave ou frases em toda a Bíblia Almeida ou em livro específico.',
+    parameters: {
+      type: 'object',
+      required: ['query'],
+      properties: {
+        query: {
+          type: 'string',
+          description:
+            "Termo de busca, frase ou referência (ex: 'amor', 'Deus amou o mundo', 'João 3:16', 'Salmos 23')"
+        },
+        testament: {
+          type: 'string',
+          enum: ['AT', 'NT', 'ALL'],
+          description: 'Filtrar por Antigo Testamento (AT), Novo Testamento (NT) ou Ambos (ALL)'
+        },
+        limit: {
+          type: 'integer',
+          description: 'Limite máximo de resultados (inteiro de 1 a 50; padrão: 10)'
+        }
+      }
+    }
+  },
+  {
+    name: 'get_verse',
+    description: 'Recupera o texto exato e a referência de um versículo específico da Bíblia.',
+    parameters: {
+      type: 'object',
+      required: ['book', 'chapter', 'verse'],
+      properties: {
+        book: {
+          type: 'string',
+          description:
+            "Nome ou abreviação do livro (ex: 'João', 'jo', 'Gênesis', 'gn', 'Salmos', 'sl')"
+        },
+        chapter: { type: 'integer', description: 'Número do capítulo' },
+        verse: { type: 'integer', description: 'Número do versículo' }
+      }
+    }
+  },
+  {
+    name: 'get_chapter',
+    description: 'Retorna todos os versículos de um determinado capítulo da Bíblia.',
+    parameters: {
+      type: 'object',
+      required: ['book', 'chapter'],
+      properties: {
+        book: {
+          type: 'string',
+          description: "Nome ou abreviação do livro (ex: 'Romanos', 'rm', 'Salmos', 'sl')"
+        },
+        chapter: { type: 'integer', description: 'Número do capítulo' }
+      }
+    }
+  },
+  {
+    name: 'get_random_verse',
+    description:
+      'Retorna um versículo aleatório completo e edificante para reflexão ou devocional diário.',
+    parameters: {
+      type: 'object',
+      properties: {
+        testament: {
+          type: 'string',
+          enum: ['AT', 'NT', 'ALL'],
+          description: 'Filtrar por Antigo Testamento (AT), Novo Testamento (NT) ou Ambos (ALL)'
+        }
+      }
+    }
+  },
+  {
+    name: 'get_last_reading',
+    description: 'Retorna onde o usuário parou sua última leitura na Bíblia.',
+    parameters: { type: 'object', properties: {} }
+  },
+  {
+    name: 'list_bookmarks',
+    description: 'Lista todos os versículos marcados ou favoritados pelo usuário.',
+    parameters: {
+      type: 'object',
+      properties: {
+        book: { type: 'string', description: 'Filtrar por livro específico (opcional)' }
+      }
+    }
+  },
+  {
+    name: 'add_bookmark',
+    description: 'Adiciona um versículo aos marcadores do usuário com anotação opcional.',
+    parameters: {
+      type: 'object',
+      required: ['book', 'chapter', 'verse'],
+      properties: {
+        book: { type: 'string', description: "Nome do livro (ex: 'João', 'Salmos')" },
+        chapter: { type: 'integer', description: 'Número do capítulo' },
+        verse: { type: 'integer', description: 'Número do versículo' },
+        note: {
+          type: 'string',
+          description: 'Anotação ou reflexão pessoal sobre o versículo (opcional, até 500 caracteres)'
+        }
+      }
+    }
+  },
+  {
+    name: 'remove_bookmark',
+    description: 'Remove um versículo dos marcadores pelo ID ou referência.',
+    parameters: {
+      type: 'object',
+      required: ['id'],
+      properties: {
+        id: { type: 'string', description: 'ID do marcador a ser removido' }
+      }
+    }
+  },
+  {
+    name: 'set_last_reading',
+    description: 'Registra onde o usuário parou de ler a Bíblia (livro, capítulo e versículo).',
+    parameters: {
+      type: 'object',
+      required: ['bookId', 'chapter'],
+      properties: {
+        bookId: { type: 'integer', description: 'Id do livro (1 a 66)' },
+        chapter: { type: 'integer', description: 'Número do capítulo' },
+        verse: { type: 'integer', description: 'Número do versículo (opcional, dentro do capítulo)' }
+      }
+    }
+  }
+]
 
 const runtimeDir =
   typeof import.meta?.url === 'string' && import.meta.url.startsWith('file:')
@@ -57,13 +189,21 @@ function useHostStorage(): boolean {
   return typeof process.send === 'function'
 }
 
+function storageUnavailableError(): Error & { code: string } {
+  const err = new Error(
+    'Host storage unavailable: IPC channel (process.send) is not available'
+  ) as Error & { code: string }
+  err.code = 'storage_unavailable'
+  return err
+}
+
 const workerStorage = {
   async get(key: string) {
-    if (!useHostStorage()) return null
+    if (!useHostStorage()) throw storageUnavailableError()
     return getIpcStorage().storage.get(key)
   },
   async set(key: string, value: unknown) {
-    if (!useHostStorage()) return
+    if (!useHostStorage()) throw storageUnavailableError()
     await getIpcStorage().storage.set(key, value)
   }
 }
@@ -76,7 +216,14 @@ const workerStorage = {
 let toolsPromise: Promise<{ execute: (toolName: string, args?: any) => Promise<any> }> | null = null
 
 function getTools() {
-  if (!toolsPromise) toolsPromise = initTools()
+  if (!toolsPromise) {
+    // Share concurrent calls while init is pending, but do not cache a
+    // rejected promise forever: the next call after a failure retries init.
+    toolsPromise = initTools().catch((err) => {
+      toolsPromise = null
+      throw err
+    })
+  }
   return toolsPromise
 }
 
@@ -88,7 +235,6 @@ async function initTools() {
 
   const datasets = new Map<string, any[]>()
   let activeId: any = languages.DEFAULT_BIBLE_LANGUAGE_ID
-  let lastLanguageCheck = 0
 
   // Works both from the source root (runtime.ts) and from the packaged
   // dist/runtime.js bundle, where assets live one level up.
@@ -113,14 +259,15 @@ async function initTools() {
   }
 
   async function refreshActiveLanguage(): Promise<void> {
-    const current = Date.now()
-    if (current - lastLanguageCheck < 1000) return
-    lastLanguageCheck = current
     try {
       const stored = await workerStorage.get(ACTIVE_LANGUAGE_KEY)
       if (languages.isBibleLanguageId(stored)) activeId = stored
-    } catch {
+    } catch (err: any) {
       // Keep the last known language when storage is unavailable.
+      console.warn(
+        '[runtime:momai-biblia-sagrada] Failed to refresh active language, keeping last known:',
+        err?.message || err
+      )
     }
   }
 
@@ -161,7 +308,12 @@ process.on('message', async (msg: any) => {
   if (msg.type === 'storage-response') {
     try {
       storageResponseListener?.(msg)
-    } catch {}
+    } catch (err: any) {
+      console.error(
+        '[runtime:momai-biblia-sagrada] storage-response handler error:',
+        err?.message || err
+      )
+    }
     return
   }
   if (msg.type === 'execute') {
@@ -169,8 +321,8 @@ process.on('message', async (msg: any) => {
     const source = msg.payload || msg
     const { toolName, args } = source || {}
     try {
-      const tools = await getTools()
-      const result = await tools.execute(toolName, args)
+      const loadedTools = await getTools()
+      const result = await loadedTools.execute(toolName, args)
       safeSend({ type: 'response', requestId, result })
     } catch (err: any) {
       safeSend({

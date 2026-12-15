@@ -1,4 +1,29 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { clampTextZoom } from '../../services/fit-scale'
+
+/** True when the user asked the OS/browser to minimize motion. */
+export function prefersReducedMotionNow(): boolean {
+  try {
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+  } catch {
+    return false
+  }
+}
+
+/**
+ * True while a drawer/dialog/menu rendered by another layer is open.
+ * Book keyboard handling must never flip pages underneath those overlays.
+ */
+export function isBookOverlayOpen(): boolean {
+  if (typeof document === 'undefined') return false
+  return !!document.querySelector(
+    '[data-overlay-portal] [role="dialog"], [data-overlay-portal] [role="menu"], [aria-modal="true"], [role="dialog"], [role="menu"]'
+  )
+}
 
 export const BOOK_PAPER = {
   background: '#fbf8ee',
@@ -79,6 +104,53 @@ export const BookStage: React.FC<BookStageProps> = ({
   const onZoomChangeRef = useRef(onZoomChange)
   onZoomChangeRef.current = onZoomChange
 
+  // Every animation timer/frame goes through these registries so unmount
+  // can cancel them all: no setState (or spread change) after unmount.
+  const timeoutsRef = useRef(new Set<ReturnType<typeof setTimeout>>())
+  const framesRef = useRef(new Set<number>())
+  const mountedRef = useRef(true)
+  const scheduleTimeout = useCallback((fn: () => void, ms: number) => {
+    const id = setTimeout(() => {
+      timeoutsRef.current.delete(id)
+      if (mountedRef.current) fn()
+    }, ms)
+    timeoutsRef.current.add(id)
+    return id
+  }, [])
+  const scheduleFrame = useCallback((fn: () => void) => {
+    const id = requestAnimationFrame(() => {
+      framesRef.current.delete(id)
+      if (mountedRef.current) fn()
+    })
+    framesRef.current.add(id)
+    return id
+  }, [])
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      timeoutsRef.current.forEach((id) => clearTimeout(id))
+      timeoutsRef.current.clear()
+      framesRef.current.forEach((id) => cancelAnimationFrame(id))
+      framesRef.current.clear()
+    }
+  }, [])
+
+  const [reducedMotion, setReducedMotion] = useState(prefersReducedMotionNow)
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const onChange = (event: MediaQueryListEvent) => setReducedMotion(event.matches)
+    setReducedMotion(query.matches)
+    if (typeof query.addEventListener === 'function') {
+      query.addEventListener('change', onChange)
+      return () => query.removeEventListener('change', onChange)
+    }
+    query.addListener?.(onChange)
+    return () => query.removeListener?.(onChange)
+  }, [])
+
   useEffect(() => {
     if (isFirstRenderRef.current) {
       isFirstRenderRef.current = false
@@ -100,16 +172,20 @@ export const BookStage: React.FC<BookStageProps> = ({
 
     const handleWheel = (e: WheelEvent) => {
       if (!onZoomChangeRef.current) return
+      if (e.defaultPrevented || e.deltaY === 0) return
+      // Never zoom (or swallow the scroll) while an overlay/menu owns the event.
+      const target = e.target as HTMLElement | null
+      if (target?.closest?.('[data-overlay-portal], [role="dialog"], [role="menu"]')) return
+      if (isBookOverlayOpen()) return
       e.preventDefault()
       e.stopPropagation()
 
-      const delta = e.deltaY
-      if (delta < 0) {
+      if (e.deltaY < 0) {
         // Scroll up -> Zoom in
-        onZoomChangeRef.current((prev) => Math.min(1.8, +(prev + 0.05).toFixed(2)))
-      } else if (delta > 0) {
+        onZoomChangeRef.current((prev) => clampTextZoom(prev + 0.05))
+      } else {
         // Scroll down -> Zoom out
-        onZoomChangeRef.current((prev) => Math.max(0.75, +(prev - 0.05).toFixed(2)))
+        onZoomChangeRef.current((prev) => clampTextZoom(prev - 0.05))
       }
     }
 
@@ -140,38 +216,55 @@ export const BookStage: React.FC<BookStageProps> = ({
     const bookCase = caseRef.current
     if (!stage || !bookCase) return
 
+    // Batch every read first, then write state/callbacks once: no style
+    // reads after writes within the same measurement.
     const update = () => {
       const caseStyle = getComputedStyle(bookCase)
       const chrome =
-        parseFloat(caseStyle.paddingTop) +
-        parseFloat(caseStyle.paddingBottom) +
-        parseFloat(caseStyle.borderTopWidth) +
-        parseFloat(caseStyle.borderBottomWidth)
-      const available = stage.clientHeight - chrome
+        (parseFloat(caseStyle.paddingTop) || 0) +
+        (parseFloat(caseStyle.paddingBottom) || 0) +
+        (parseFloat(caseStyle.borderTopWidth) || 0) +
+        (parseFloat(caseStyle.borderBottomWidth) || 0)
+      const stageHeight = stage.clientHeight
+      const paperWidth = bookRef.current?.clientWidth ?? 0
+
+      const available = stageHeight - chrome
       const nextHeight = available > 0 ? Math.min(860, Math.floor(available)) : paperHeight
       if (available > 0) {
-        setPaperHeight(nextHeight)
+        setPaperHeight((prev) => (prev === nextHeight ? prev : nextHeight))
       }
 
       // Report the real sheet so the reader paginates against it: the sheet
       // width is what decides how many characters fit per line in windowed mode.
-      const paperElement = bookRef.current
-      if (paperElement && onPaperLayoutRef.current) {
-        onPaperLayoutRef.current({ width: paperElement.clientWidth, height: nextHeight })
+      if (paperWidth > 0 && onPaperLayoutRef.current) {
+        onPaperLayoutRef.current({ width: paperWidth, height: nextHeight })
       }
     }
 
     update()
 
+    // Resize bursts (window drags) collapse to one measurement per frame.
+    let frame: number | null = null
+    let cancelled = false
+    const schedule = () => {
+      if (cancelled || frame !== null) return
+      frame = requestAnimationFrame(() => {
+        frame = null
+        if (!cancelled) update()
+      })
+    }
+
     let observer: ResizeObserver | undefined
     if (typeof ResizeObserver !== 'undefined') {
-      observer = new ResizeObserver(update)
+      observer = new ResizeObserver(schedule)
       observer.observe(stage)
     }
-    window.addEventListener('resize', update)
+    window.addEventListener('resize', schedule)
     return () => {
+      cancelled = true
+      if (frame !== null) cancelAnimationFrame(frame)
       observer?.disconnect()
-      window.removeEventListener('resize', update)
+      window.removeEventListener('resize', schedule)
     }
   }, [])
 
@@ -191,39 +284,56 @@ export const BookStage: React.FC<BookStageProps> = ({
 
   const flipNext = useCallback(() => {
     if (isTurningRef.current || isAnimatingRef.current) return
-    if (spreadRef.current >= totalSpreadsRef.current - 1) return
+    if (spreadRef.current >= totalSpreadsRef.current - 1) {
+      // At the physical end the corner can still overflow to the next book.
+      overflowForwardRef.current?.()
+      return
+    }
+
+    if (prefersReducedMotionNow()) {
+      onSpreadChange(Math.min(totalSpreadsRef.current - 1, spreadRef.current + 1))
+      return
+    }
 
     isAnimatingRef.current = true
     setTurningState({ isTurning: true, direction: 'forward', rotation: 0 })
 
-    requestAnimationFrame(() => {
+    scheduleFrame(() => {
       setTurningState({ isTurning: true, direction: 'forward', rotation: -180 })
     })
 
-    setTimeout(() => {
+    scheduleTimeout(() => {
       onSpreadChange(Math.min(totalSpreadsRef.current - 1, spreadRef.current + 1))
       setTurningState({ isTurning: false, direction: 'forward', rotation: 0 })
       isAnimatingRef.current = false
     }, 360)
-  }, [onSpreadChange])
+  }, [onSpreadChange, scheduleFrame, scheduleTimeout])
 
   const flipPrev = useCallback(() => {
     if (isTurningRef.current || isAnimatingRef.current) return
-    if (spreadRef.current <= 0) return
+    if (spreadRef.current <= 0) {
+      overflowBackwardRef.current?.()
+      return
+    }
+
+    if (prefersReducedMotionNow()) {
+      onSpreadChange(Math.max(0, spreadRef.current - 1))
+      return
+    }
 
     isAnimatingRef.current = true
     setTurningState({ isTurning: true, direction: 'backward', rotation: -180 })
 
-    requestAnimationFrame(() => {
+    scheduleFrame(() => {
       setTurningState({ isTurning: true, direction: 'backward', rotation: 0 })
     })
 
-    setTimeout(() => {
+    scheduleTimeout(() => {
       onSpreadChange(Math.max(0, spreadRef.current - 1))
       setTurningState({ isTurning: false, direction: 'backward', rotation: 0 })
       isAnimatingRef.current = false
     }, 360)
-  }, [onSpreadChange])
+  }, [onSpreadChange, scheduleFrame, scheduleTimeout])
 
   const getClientPos = (e: MouseEvent | TouchEvent) => {
     if ('touches' in e && e.touches.length > 0) {
@@ -239,11 +349,13 @@ export const BookStage: React.FC<BookStageProps> = ({
   const dragListenersRef = useRef<{
     move: (e: MouseEvent | TouchEvent) => void
     end: () => void
+    cancelPending?: () => void
   } | null>(null)
 
   const detachDragListeners = () => {
     const listeners = dragListenersRef.current
     if (!listeners) return
+    listeners.cancelPending?.()
     window.removeEventListener('mousemove', listeners.move)
     window.removeEventListener('touchmove', listeners.move)
     window.removeEventListener('mouseup', listeners.end)
@@ -306,9 +418,14 @@ export const BookStage: React.FC<BookStageProps> = ({
     startXRef.current = startPos.x
     currentRotationRef.current = direction === 'forward' ? 0 : -180
 
-    const handleMove = (moveEvent: MouseEvent | TouchEvent) => {
+    // Pointer moves are coalesced to one processing pass per animation
+    // frame: bursts only keep the latest position. The gesture end flushes
+    // that latest position synchronously so a quick flick still lands.
+    let pendingPos: { x: number; y: number } | null = null
+    let moveFrame: number | null = null
+
+    const processMove = (curPos: { x: number; y: number }) => {
       if (!isDraggingRef.current) return
-      const curPos = getClientPos(moveEvent)
       const deltaX = curPos.x - startPos.x
       const deltaY = curPos.y - startPos.y
 
@@ -346,13 +463,53 @@ export const BookStage: React.FC<BookStageProps> = ({
       }
     }
 
+    const cancelPendingFrame = () => {
+      if (moveFrame !== null) {
+        cancelAnimationFrame(moveFrame)
+        moveFrame = null
+      }
+      pendingPos = null
+    }
+
+    const flushPendingMove = () => {
+      if (moveFrame !== null) {
+        cancelAnimationFrame(moveFrame)
+        moveFrame = null
+      }
+      if (pendingPos) {
+        const pos = pendingPos
+        pendingPos = null
+        processMove(pos)
+      }
+    }
+
+    const handleMove = (moveEvent: MouseEvent | TouchEvent) => {
+      if (!isDraggingRef.current) return
+      pendingPos = getClientPos(moveEvent)
+      if (moveFrame !== null) return
+      moveFrame = requestAnimationFrame(() => {
+        moveFrame = null
+        if (!isDraggingRef.current || !pendingPos) return
+        const pos = pendingPos
+        pendingPos = null
+        processMove(pos)
+      })
+    }
+
     const handleEnd = () => {
       if (!isDraggingRef.current) return
+      flushPendingMove()
       isDraggingRef.current = false
 
       detachDragListeners()
 
       if (!hasDraggedRef.current || gestureType === 'vertical_scroll') return
+
+      const reduced = prefersReducedMotionNow()
+      const settle = (fn: () => void) => {
+        if (reduced) fn()
+        else scheduleTimeout(fn, 460)
+      }
 
       isAnimatingRef.current = true
       const dir = turningDirectionRef.current
@@ -361,7 +518,7 @@ export const BookStage: React.FC<BookStageProps> = ({
       if (dir === 'forward') {
         if (finalRot < -45) {
           setTurningState({ isTurning: true, direction: 'forward', rotation: -180 })
-          setTimeout(() => {
+          settle(() => {
             if (spreadRef.current < totalSpreadsRef.current - 1) {
               onSpreadChange(Math.min(totalSpreadsRef.current - 1, spreadRef.current + 1))
             } else {
@@ -369,17 +526,17 @@ export const BookStage: React.FC<BookStageProps> = ({
             }
             setTurningState({ isTurning: false, direction: 'forward', rotation: 0 })
             isAnimatingRef.current = false
-          }, 460)
+          })
         } else {
           setTurningState({ isTurning: true, direction: 'forward', rotation: 0 })
-          setTimeout(() => {
+          settle(() => {
             setTurningState({ isTurning: false, direction: 'forward', rotation: 0 })
             isAnimatingRef.current = false
-          }, 460)
+          })
         }
       } else if (finalRot > -135) {
         setTurningState({ isTurning: true, direction: 'backward', rotation: 0 })
-        setTimeout(() => {
+        settle(() => {
           if (spreadRef.current > 0) {
             onSpreadChange(Math.max(0, spreadRef.current - 1))
           } else {
@@ -387,17 +544,17 @@ export const BookStage: React.FC<BookStageProps> = ({
           }
           setTurningState({ isTurning: false, direction: 'backward', rotation: 0 })
           isAnimatingRef.current = false
-        }, 460)
+        })
       } else {
         setTurningState({ isTurning: true, direction: 'backward', rotation: -180 })
-        setTimeout(() => {
+        settle(() => {
           setTurningState({ isTurning: false, direction: 'backward', rotation: 0 })
           isAnimatingRef.current = false
-        }, 460)
+        })
       }
     }
 
-    dragListenersRef.current = { move: handleMove, end: handleEnd }
+    dragListenersRef.current = { move: handleMove, end: handleEnd, cancelPending: cancelPendingFrame }
     window.addEventListener('mousemove', handleMove)
     window.addEventListener('touchmove', handleMove, { passive: true })
     window.addEventListener('mouseup', handleEnd)
@@ -408,7 +565,17 @@ export const BookStage: React.FC<BookStageProps> = ({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if (
+        target?.isContentEditable ||
+        target?.closest?.(
+          'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="slider"], [role="spinbutton"], [role="textbox"], [role="searchbox"], [role="combobox"], [role="listbox"], [role="scrollbar"]'
+        )
+      ) {
+        return
+      }
+      if (isBookOverlayOpen()) return
       if (e.key === 'ArrowRight') flipNext()
       else if (e.key === 'ArrowLeft') flipPrev()
     }
@@ -442,15 +609,19 @@ export const BookStage: React.FC<BookStageProps> = ({
   const prevHint =
     spread > 0 ? flipHints.prev : onOverflowBackward ? flipHints.prevOverflow : flipHints.prevStart
 
+  const canFlipNext = spread < totalSpreads - 1 || !!onOverflowForward
+  const canFlipPrev = spread > 0 || !!onOverflowBackward
+
   return (
     <div className="flex-1 min-h-0 overflow-hidden flex flex-col justify-between py-2 px-2 sm:px-4 select-none relative">
       {/* Top bar: home, reader controls and index */}
       <div className="w-full max-w-6xl mx-auto px-2 h-9 shrink-0 flex items-center justify-between">
         <button
+          type="button"
           onClick={onBackToHome}
-          className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-input/50 hover:bg-input border border-border text-xs font-semibold text-text transition-all active:scale-95 cursor-pointer"
+          className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-input/50 hover:bg-input border border-border text-xs font-semibold text-text transition-all motion-reduce:transition-none motion-reduce:active:scale-100 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
-          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+          <svg aria-hidden="true" className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
             <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
           </svg>
           <span>{homeLabel}</span>
@@ -458,8 +629,12 @@ export const BookStage: React.FC<BookStageProps> = ({
 
         <div className="flex items-center gap-2">
           {showZoomBadge && zoomScale && (
-            <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-input/80 border border-border text-[11px] font-bold text-text shadow-sm animate-fade-in">
-              <svg className="w-3 h-3 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-input/80 border border-border text-[11px] font-bold text-text shadow-sm animate-fade-in motion-reduce:animate-none"
+            >
+              <svg aria-hidden="true" className="w-3 h-3 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v6m3-3H7" />
               </svg>
               <span>{Math.round(zoomScale * 100)}%</span>
@@ -469,10 +644,11 @@ export const BookStage: React.FC<BookStageProps> = ({
           {toolbar}
 
           <button
+            type="button"
             onClick={onOpenIndex}
-            className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-input/50 hover:bg-input border border-border text-xs font-semibold text-text transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-input/50 hover:bg-input border border-border text-xs font-semibold text-text transition-all motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+            <svg aria-hidden="true" className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
               <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h7" />
             </svg>
             <span>{indexLabel}</span>
@@ -553,6 +729,7 @@ export const BookStage: React.FC<BookStageProps> = ({
             {/* 3D animated leaf while turning or dragging */}
             {isTurning && (
               <div
+                aria-hidden="true"
                 style={{
                   position: 'absolute',
                   top: 0,
@@ -563,7 +740,10 @@ export const BookStage: React.FC<BookStageProps> = ({
                   transformStyle: 'preserve-3d',
                   transform: `rotateY(${turningState.rotation}deg)`,
                   zIndex: 40,
-                  transition: isDraggingRef.current ? 'none' : 'transform 0.36s cubic-bezier(0.25, 1, 0.5, 1)'
+                  transition:
+                    isDraggingRef.current || reducedMotion
+                      ? 'none'
+                      : 'transform 0.36s cubic-bezier(0.25, 1, 0.5, 1)'
                 }}
                 className="pointer-events-none"
               >
@@ -601,7 +781,12 @@ export const BookStage: React.FC<BookStageProps> = ({
 
             {/* Bottom-right corner: turn forward */}
             {!isTurning && (
-              <div
+              <button
+                type="button"
+                data-flip-direction="next"
+                aria-label={nextHint}
+                title={nextHint}
+                disabled={!canFlipNext}
                 onMouseEnter={() => setIsCornerHovered('right')}
                 onMouseLeave={() => setIsCornerHovered(null)}
                 onMouseDown={(e) => {
@@ -614,11 +799,11 @@ export const BookStage: React.FC<BookStageProps> = ({
                   e.stopPropagation()
                   if (!isAnimatingRef.current) flipNext()
                 }}
-                title={nextHint}
-                className="group absolute right-0 bottom-0 w-16 h-16 z-50 cursor-pointer flex items-end justify-end p-1 pointer-events-auto select-none"
+                className="group absolute right-0 bottom-0 w-16 h-16 z-50 cursor-pointer disabled:cursor-default flex items-end justify-end p-1 pointer-events-auto select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
               >
                 <div
-                  className={`w-9 h-9 transition-all duration-300 origin-bottom-right ${
+                  aria-hidden="true"
+                  className={`w-9 h-9 transition-all duration-300 motion-reduce:transition-none motion-reduce:transform-none origin-bottom-right ${
                     isCornerHovered === 'right'
                       ? 'scale-125 -translate-x-1.5 -translate-y-1.5 opacity-95'
                       : 'opacity-35 hover:opacity-85'
@@ -629,12 +814,17 @@ export const BookStage: React.FC<BookStageProps> = ({
                     clipPath: 'polygon(100% 0, 0 100%, 100% 100%)'
                   }}
                 />
-              </div>
+              </button>
             )}
 
             {/* Bottom-left corner: turn backward */}
             {!isTurning && (
-              <div
+              <button
+                type="button"
+                data-flip-direction="prev"
+                aria-label={prevHint}
+                title={prevHint}
+                disabled={!canFlipPrev}
                 onMouseEnter={() => setIsCornerHovered('left')}
                 onMouseLeave={() => setIsCornerHovered(null)}
                 onMouseDown={(e) => {
@@ -647,11 +837,11 @@ export const BookStage: React.FC<BookStageProps> = ({
                   e.stopPropagation()
                   if (!isAnimatingRef.current) flipPrev()
                 }}
-                title={prevHint}
-                className="group absolute left-0 bottom-0 w-16 h-16 z-50 cursor-pointer flex items-end justify-start p-1 pointer-events-auto select-none"
+                className="group absolute left-0 bottom-0 w-16 h-16 z-50 cursor-pointer disabled:cursor-default flex items-end justify-start p-1 pointer-events-auto select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
               >
                 <div
-                  className={`w-9 h-9 transition-all duration-300 origin-bottom-left ${
+                  aria-hidden="true"
+                  className={`w-9 h-9 transition-all duration-300 motion-reduce:transition-none motion-reduce:transform-none origin-bottom-left ${
                     isCornerHovered === 'left'
                       ? 'scale-125 translate-x-1.5 -translate-y-1.5 opacity-95'
                       : 'opacity-35 hover:opacity-85'
@@ -662,7 +852,7 @@ export const BookStage: React.FC<BookStageProps> = ({
                     clipPath: 'polygon(0 0, 100% 100%, 0 100%)'
                   }}
                 />
-              </div>
+              </button>
             )}
           </div>
         </div>

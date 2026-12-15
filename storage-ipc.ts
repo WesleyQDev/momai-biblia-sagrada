@@ -25,7 +25,7 @@ export function createIpcBibliaStorage({
   let seq = 0
   const pending = new Map()
 
-  onResponse((msg) => {
+  onResponse?.((msg) => {
     if (!msg || msg.type !== 'storage-response' || !msg.requestId) return
     const entry = pending.get(msg.requestId)
     if (!entry) return
@@ -39,12 +39,21 @@ export function createIpcBibliaStorage({
     entry.resolve(result.value)
   })
 
-  function call(method, args) {
+  function call(method: string, args: unknown[]) {
     return new Promise((resolve, reject) => {
+      if (typeof send !== 'function') {
+        reject(
+          codedError(
+            'storage_unavailable',
+            'Host storage unavailable: storage IPC send channel is not available'
+          )
+        )
+        return
+      }
       const requestId = 'biblia-' + Date.now() + '.' + seq++
       const timer = setTimeout(() => {
         pending.delete(requestId)
-        reject(new Error('storage IPC timeout: ' + method))
+        reject(codedError('storage_timeout', 'storage IPC timeout: ' + method))
       }, timeoutMs)
       if (timer.unref) timer.unref()
       pending.set(requestId, { resolve, reject, timer })
@@ -58,8 +67,10 @@ export function createIpcBibliaStorage({
     })
   }
 
-  function area(prefix, methods) {
-    return Object.fromEntries(methods.map((name) => [name, (...args) => call(prefix + '.' + name, args)]))
+  function area(prefix: string, methods: string[]) {
+    return Object.fromEntries(
+      methods.map((name: string) => [name, (...args: unknown[]) => call(prefix + '.' + name, args)])
+    )
   }
 
   const storageMethods = area('storage', ['get', 'set', 'getMany', 'setMany', 'delete', 'listKeys', 'migrate'])
@@ -67,12 +78,12 @@ export function createIpcBibliaStorage({
     storage: {
       storageDir,
       get: storageMethods.get,
-      set: async (key, value, opts) => {
+      set: async (key: string, value: unknown, opts?: unknown) => {
         await call('storage.set', opts === undefined ? [key, value] : [key, value, opts])
       },
       getMany: storageMethods.getMany,
       setMany: storageMethods.setMany,
-      delete: async (key, opts) => {
+      delete: async (key: string, opts?: unknown) => {
         await call('storage.delete', opts === undefined ? [key] : [key, opts])
       },
       listKeys: storageMethods.listKeys,

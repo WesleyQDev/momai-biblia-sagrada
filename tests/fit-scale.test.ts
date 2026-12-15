@@ -2,7 +2,11 @@ import { describe, it, expect } from 'vitest'
 import {
   computeFitScale,
   MIN_FIT_SCALE,
-  MAX_FIT_SCALE
+  MAX_FIT_SCALE,
+  clampTextZoom,
+  TEXT_ZOOM_MIN,
+  TEXT_ZOOM_MAX,
+  TEXT_ZOOM_DEFAULT
 } from '../src/services/fit-scale'
 
 describe('computeFitScale — text always fits the paper height', () => {
@@ -34,5 +38,22 @@ describe('computeFitScale — text always fits the paper height', () => {
   it('tolerates non-finite measurements', () => {
     expect(computeFitScale(Number.NaN, 600)).toBe(1)
     expect(computeFitScale(800, Number.POSITIVE_INFINITY)).toBe(1)
+  })
+})
+
+describe('clampTextZoom — reader zoom stays inside the persisted range', () => {
+  it('keeps in-range zoom and rounds to two decimals', () => {
+    expect(clampTextZoom(0.95)).toBe(0.95)
+    expect(clampTextZoom(1.256)).toBe(1.26)
+  })
+
+  it('clamps to the 0.75..1.8 storage bounds', () => {
+    expect(clampTextZoom(3.5)).toBe(TEXT_ZOOM_MAX)
+    expect(clampTextZoom(0.2)).toBe(TEXT_ZOOM_MIN)
+  })
+
+  it('falls back to the default for non-finite input', () => {
+    expect(clampTextZoom(Number.NaN)).toBe(TEXT_ZOOM_DEFAULT)
+    expect(clampTextZoom(undefined)).toBe(TEXT_ZOOM_DEFAULT)
   })
 })

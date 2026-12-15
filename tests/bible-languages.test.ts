@@ -93,10 +93,10 @@ describe('Registro de idiomas da Bíblia', () => {
         const results = bibleSearch.search(searchPhrase)
         expect(results.length).toBeGreaterThan(0)
         const found = results.find(
-          (r) => r.verse.bookId === 43 && r.verse.chapter === 3 && r.verse.verse === 16
+          (r) => r.verse?.bookId === 43 && r.verse.chapter === 3 && r.verse.verse === 16
         )
         expect(found, `João 3:16 não encontrado na busca em ${id}`).toBeDefined()
-        expect(found!.verse.text).toContain(verseProbe)
+        expect(found?.verse?.text).toContain(verseProbe)
       }
     } finally {
       await bibleData.loadBibleLanguage('pt-BR')

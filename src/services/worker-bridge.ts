@@ -4,7 +4,50 @@ const COMMAND_PATH = `/extensions/${BIBLE_EXTENSION_ID}/command`
 interface WorkerCommandResult {
   ok?: boolean
   error?: string
+  errorCode?: string
   [key: string]: unknown
+}
+
+interface BridgeEnvelope {
+  ok?: unknown
+  data?: unknown
+  error?: string
+  errorCode?: string
+}
+
+function warnToolFailure(toolName: string, error: unknown, errorCode?: string): void {
+  const message = typeof error === 'string' && error.length > 0 ? error : 'unknown error'
+  if (errorCode) {
+    console.warn(`[biblia:worker] ${toolName} falhou:`, message, `errorCode: ${errorCode}`)
+  } else if (typeof error === 'string' && error.length > 0) {
+    console.warn(`[biblia:worker] ${toolName} falhou:`, message)
+  } else {
+    console.warn(`[biblia:worker] ${toolName} falhou:`, error ?? message)
+  }
+}
+
+function unwrapBridgeResponse<T>(toolName: string, response: unknown): T | null {
+  if (!response || typeof response !== 'object') return null
+
+  const envelope = response as BridgeEnvelope
+  let data: unknown = response
+
+  if (typeof envelope.ok === 'boolean') {
+    if (envelope.ok === false) {
+      warnToolFailure(toolName, envelope.error, envelope.errorCode)
+      return null
+    }
+    if ('data' in envelope) data = envelope.data
+  }
+
+  if (!data || typeof data !== 'object') return null
+
+  const result = data as WorkerCommandResult
+  if (result.ok === false) {
+    warnToolFailure(toolName, result.error, result.errorCode)
+    return null
+  }
+  return result as T
 }
 
 type SdkApi = { post?: (path: string, body?: unknown) => Promise<unknown> }
@@ -42,31 +85,43 @@ export async function executeBibleTool<T = WorkerCommandResult>(
   if (!win) return null
 
   const body = { toolName, args, timeoutMs }
-  try {
-    let data: unknown
+  const requestPromise = (async (): Promise<unknown> => {
     if (win.MomAISDK?.api?.post) {
-      const res = (await win.MomAISDK.api.post(COMMAND_PATH, body)) as { data?: unknown } | unknown
-      data =
-        res && typeof res === 'object' && 'data' in res
-          ? (res as { data?: unknown }).data
-          : res
-    } else if (win.api?.executeExtensionCommand) {
-      data = await win.api.executeExtensionCommand(BIBLE_EXTENSION_ID, body)
-    } else {
-      return null
+      return win.MomAISDK.api.post(COMMAND_PATH, body)
     }
-
-    if (!data || typeof data !== 'object') return null
-    const result = data as WorkerCommandResult
-    if (result.ok === false) {
-      if (result.error) {
-        console.warn(`[biblia:worker] ${toolName} falhou:`, result.error)
-      }
-      return null
+    if (win.api?.executeExtensionCommand) {
+      return win.api.executeExtensionCommand(BIBLE_EXTENSION_ID, body)
     }
-    return result as T
-  } catch (err) {
-    console.warn(`[biblia:worker] ${toolName} indisponível:`, err)
     return null
+  })()
+  // A late rejection after a timeout must not surface as unhandled.
+  void requestPromise.catch(() => undefined)
+
+  const effectiveTimeoutMs =
+    typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs >= 0
+      ? timeoutMs
+      : 8000
+  const timeoutError = new Error(
+    `[biblia:worker] ${toolName} timeout após ${effectiveTimeoutMs}ms`
+  ) as Error & { code: string }
+  timeoutError.code = 'worker_timeout'
+
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(timeoutError), effectiveTimeoutMs)
+  })
+
+  try {
+    const response = await Promise.race([requestPromise, timeoutPromise])
+    return unwrapBridgeResponse<T>(toolName, response)
+  } catch (err) {
+    if (err === timeoutError) {
+      console.warn(`[biblia:worker] ${toolName} timeout após ${effectiveTimeoutMs}ms`)
+    } else {
+      console.warn(`[biblia:worker] ${toolName} indisponível:`, err)
+    }
+    return null
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
   }
 }
