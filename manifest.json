@@ -396,6 +396,7 @@
   "tools": [
     {
       "name": "search_bible",
+      "permission": "allow",
       "label": "Pesquisar na Bíblia",
       "description": "Pesquisa passagens, palavras-chave ou frases em toda a Bíblia Almeida ou em livro específico.",
       "parameters": {
@@ -426,6 +427,7 @@
     },
     {
       "name": "get_verse",
+      "permission": "allow",
       "label": "Obter Versículo Específico",
       "description": "Recupera o texto exato e a referência de um versículo específico da Bíblia.",
       "parameters": {
@@ -453,6 +455,7 @@
     },
     {
       "name": "get_chapter",
+      "permission": "allow",
       "label": "Obter Capítulo Completo",
       "description": "Retorna todos os versículos de um determinado capítulo da Bíblia.",
       "parameters": {
@@ -475,6 +478,7 @@
     },
     {
       "name": "get_random_verse",
+      "permission": "allow",
       "label": "Obter Versículo Aleatório",
       "description": "Retorna um versículo aleatório completo e edificante para reflexão ou devocional diário.",
       "parameters": {
@@ -494,6 +498,7 @@
     },
     {
       "name": "get_last_reading",
+      "permission": "allow",
       "label": "Obter Último Ponto de Leitura",
       "description": "Retorna onde o usuário parou sua última leitura na Bíblia.",
       "parameters": {
@@ -503,6 +508,7 @@
     },
     {
       "name": "list_bookmarks",
+      "permission": "allow",
       "label": "Listar Marcadores Bíblicos",
       "description": "Lista todos os versículos marcados ou favoritados pelo usuário.",
       "parameters": {
@@ -517,6 +523,7 @@
     },
     {
       "name": "add_bookmark",
+      "permission": "allow",
       "label": "Adicionar Marcador Bíblico",
       "description": "Adiciona um versículo aos marcadores do usuário com anotação opcional.",
       "parameters": {
@@ -548,6 +555,7 @@
     },
     {
       "name": "remove_bookmark",
+      "permission": "allow",
       "label": "Remover Marcador Bíblico",
       "description": "Remove um versículo dos marcadores pelo ID ou referência.",
       "parameters": {
@@ -565,6 +573,7 @@
     },
     {
       "name": "set_last_reading",
+      "permission": "allow",
       "label": "Registrar Ponto de Leitura",
       "description": "Registra onde o usuário parou de ler a Bíblia (livro, capítulo e versículo).",
       "parameters": {
@@ -588,6 +597,36 @@
           }
         }
       }
+    },
+    {
+      "name": "import_bookmarks",
+      "description": "Internal UI command (import_bookmarks).",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "permission": "allow",
+      "uiOnly": true
+    },
+    {
+      "name": "report_daily_verse",
+      "description": "Internal UI command (report_daily_verse).",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "permission": "allow",
+      "uiOnly": true
+    },
+    {
+      "name": "set_active_language",
+      "description": "Internal UI command (set_active_language).",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "permission": "allow",
+      "uiOnly": true
     }
   ],
   "routes": [
