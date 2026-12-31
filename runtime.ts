@@ -16,6 +16,7 @@ import { createIpcBibliaStorage } from './storage-ipc.ts'
 export const tools: ToolDefinition[] = [
   {
     name: 'search_bible',
+    permission: 'allow',
     description:
       'Pesquisa passagens, palavras-chave ou frases em toda a Bíblia Almeida ou em livro específico.',
     parameters: {
@@ -41,6 +42,7 @@ export const tools: ToolDefinition[] = [
   },
   {
     name: 'get_verse',
+    permission: 'allow',
     description: 'Recupera o texto exato e a referência de um versículo específico da Bíblia.',
     parameters: {
       type: 'object',
@@ -58,6 +60,7 @@ export const tools: ToolDefinition[] = [
   },
   {
     name: 'get_chapter',
+    permission: 'allow',
     description: 'Retorna todos os versículos de um determinado capítulo da Bíblia.',
     parameters: {
       type: 'object',
@@ -73,6 +76,7 @@ export const tools: ToolDefinition[] = [
   },
   {
     name: 'get_random_verse',
+    permission: 'allow',
     description:
       'Retorna um versículo aleatório completo e edificante para reflexão ou devocional diário.',
     parameters: {
@@ -88,11 +92,13 @@ export const tools: ToolDefinition[] = [
   },
   {
     name: 'get_last_reading',
+    permission: 'allow',
     description: 'Retorna onde o usuário parou sua última leitura na Bíblia.',
     parameters: { type: 'object', properties: {} }
   },
   {
     name: 'list_bookmarks',
+    permission: 'allow',
     description: 'Lista todos os versículos marcados ou favoritados pelo usuário.',
     parameters: {
       type: 'object',
@@ -103,6 +109,7 @@ export const tools: ToolDefinition[] = [
   },
   {
     name: 'add_bookmark',
+    permission: 'allow',
     description: 'Adiciona um versículo aos marcadores do usuário com anotação opcional.',
     parameters: {
       type: 'object',
@@ -120,6 +127,7 @@ export const tools: ToolDefinition[] = [
   },
   {
     name: 'remove_bookmark',
+    permission: 'allow',
     description: 'Remove um versículo dos marcadores pelo ID ou referência.',
     parameters: {
       type: 'object',
@@ -131,6 +139,7 @@ export const tools: ToolDefinition[] = [
   },
   {
     name: 'set_last_reading',
+    permission: 'allow',
     description: 'Registra onde o usuário parou de ler a Bíblia (livro, capítulo e versículo).',
     parameters: {
       type: 'object',
@@ -141,6 +150,27 @@ export const tools: ToolDefinition[] = [
         verse: { type: 'integer', description: 'Número do versículo (opcional, dentro do capítulo)' }
       }
     }
+  },
+  {
+    name: 'import_bookmarks',
+    description: 'Internal UI command (import_bookmarks).',
+    parameters: { type: 'object', properties: {} },
+    permission: 'allow',
+    uiOnly: true
+  },
+  {
+    name: 'report_daily_verse',
+    description: 'Internal UI command (report_daily_verse).',
+    parameters: { type: 'object', properties: {} },
+    permission: 'allow',
+    uiOnly: true
+  },
+  {
+    name: 'set_active_language',
+    description: 'Internal UI command (set_active_language).',
+    parameters: { type: 'object', properties: {} },
+    permission: 'allow',
+    uiOnly: true
   }
 ]
 

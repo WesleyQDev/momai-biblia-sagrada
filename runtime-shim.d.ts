@@ -95,8 +95,14 @@ declare module 'momai-sdk' {
      * refuses it outright. The object form evaluates `rules` against the call
      * arguments, so doubtful values can ask while safe ones run silently, and
      * can name a `policyTool` when the decision needs live extension state.
-     * Absent means `'allow'`.
+     * Absent fails closed to `'ask'`.
      */
     permission?: ToolPermission | ToolPermissionPolicy
+    /**
+     * UI-only command: callable from the extension's own routes and `/command`
+     * endpoint, but hidden from the model and automation catalogs. Pair it with
+     * `permission: 'allow'` so non-interactive extension UI calls pass the gate.
+     */
+    uiOnly?: boolean
   }
 }

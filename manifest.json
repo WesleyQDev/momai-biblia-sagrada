@@ -262,10 +262,10 @@
   "sidebar": true,
   "background": true,
   "backgroundScript": "dist/runtime.js",
-  "permissions": [],
+  "permissions": ["clipboard"],
   "sdkVersion": 1,
   "momai_compat": ">=1.18.0",
-  "version": "1.7.3",
+  "version": "1.7.4",
   "ui": {
     "page": "dist/page.js",
     "pageType": "momai-biblia-page",
